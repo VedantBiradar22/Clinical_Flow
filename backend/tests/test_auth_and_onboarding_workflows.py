@@ -9,12 +9,13 @@ from sqlalchemy.pool import StaticPool
 from starlette.requests import Request
 from unittest.mock import patch
 
-from app.api.v1.endpoints import auth, invitations, password_reset, registration
+from app.api.v1.endpoints import auth, invitations, login_otp, password_reset, registration
 from app.core.security import hash_password, verify_password
 from app.db.base import Base
 from app.db.session import set_tenant_scope
 from app.models import Clinic, DoctorProfile, User, UserRole
 from app.models.clinic_invitation import ClinicInvitation
+from app.models.pending_registration import PendingRegistration
 
 
 @pytest.fixture
@@ -33,13 +34,13 @@ def auth_workspace():
     db.commit()
     patient = User(
         id=uuid4(), clinic_id=clinic.id, full_name="Mina Patient",
-        email=f"mina-{uuid4().hex[:6]}@clinic.test", phone_number=f"+9198{uuid4().int % 10**10:010d}",
+        email=f"mina-{uuid4().hex[:6]}@clinic.test", phone_number="+919876543210",
         hashed_password=hash_password("InitialPassword!123"), role=UserRole.PATIENT,
         is_active=True, email_verified=True, phone_verified=True,
     )
     admin = User(
         id=uuid4(), clinic_id=clinic.id, full_name="Ari Admin",
-        email=f"ari-{uuid4().hex[:6]}@clinic.test", phone_number=f"+9197{uuid4().int % 10**10:010d}",
+        email=f"ari-{uuid4().hex[:6]}@clinic.test", phone_number="+919812345678",
         hashed_password=hash_password("InitialPassword!123"), role=UserRole.ADMIN,
         is_active=True, email_verified=True, phone_verified=True,
     )
@@ -113,6 +114,112 @@ def test_sms_password_reset_uses_twilio_verify_result(auth_workspace):
         assert verify_password("SmsPassword!456", user.hashed_password)
 
 
+def test_email_login_otp_sends_verifies_and_cannot_be_replayed(auth_workspace):
+    db, user = auth_workspace["db"], auth_workspace["patient"]
+    sent_codes = []
+    with (
+        patch.object(login_otp, "_pepper", return_value=b"L" * 40),
+        patch.object(login_otp.secrets, "randbelow", return_value=246810),
+        patch.object(login_otp, "send_email_otp", side_effect=lambda address, code: sent_codes.append((address, code))),
+    ):
+        response = login_otp.request_login_otp(
+            login_otp.OtpRequest(channel="email", contact=user.email.upper()), db,
+        )
+        assert response.message == login_otp.GENERIC_REQUEST_MESSAGE
+        assert sent_codes == [(user.email, "246810")]
+
+        result = login_otp.verify_login_otp(
+            login_otp.OtpVerifyRequest(channel="email", contact=user.email, code="246810"), db,
+        )
+        assert result.user.id == user.id
+        with pytest.raises(HTTPException) as replay:
+            login_otp.verify_login_otp(
+                login_otp.OtpVerifyRequest(channel="email", contact=user.email, code="246810"), db,
+            )
+        assert replay.value.status_code == 401
+
+
+def test_phone_login_otp_accepts_indian_local_number_and_uses_twilio(auth_workspace):
+    db, user = auth_workspace["db"], auth_workspace["patient"]
+    with (
+        patch.object(login_otp, "_pepper", return_value=b"P" * 40),
+        patch.object(login_otp, "send_sms_otp") as send_sms,
+        patch.object(login_otp, "verify_sms_otp", return_value=True) as verify_sms,
+    ):
+        response = login_otp.request_login_otp(
+            login_otp.OtpRequest(channel="phone", contact="98765 43210"), db,
+        )
+        assert response.message == login_otp.GENERIC_REQUEST_MESSAGE
+        send_sms.assert_called_once_with(user.phone_number)
+
+        result = login_otp.verify_login_otp(
+            login_otp.OtpVerifyRequest(channel="phone", contact="9876543210", code="135790"), db,
+        )
+        assert result.user.id == user.id
+        verify_sms.assert_called_once_with(user.phone_number, "135790")
+
+
+def test_login_otp_request_does_not_disclose_unknown_account(auth_workspace):
+    db = auth_workspace["db"]
+    with patch.object(login_otp, "send_email_otp") as send_email:
+        response = login_otp.request_login_otp(
+            login_otp.OtpRequest(channel="email", contact="unknown@clinic.test"), db,
+        )
+    assert response.message == login_otp.GENERIC_REQUEST_MESSAGE
+    send_email.assert_not_called()
+
+
+def test_registration_delivery_failure_is_clear_and_does_not_stage_account(auth_workspace):
+    db, clinic = auth_workspace["db"], auth_workspace["clinic"]
+    with (
+        patch.object(registration, "_pepper", return_value=b"R" * 40),
+        patch.object(registration, "send_email_otp", side_effect=RuntimeError("provider unavailable")),
+        pytest.raises(HTTPException) as failure,
+    ):
+        registration.register(
+            registration.RegistrationRequest(
+                full_name="New Patient", email="new-patient@clinic.test", phone_number="9515336075",
+                password="PatientPassword!123", clinic_slug=clinic.slug, verification_channel="email",
+            ), db,
+        )
+    assert failure.value.status_code == 503
+    assert "couldn't send" in failure.value.detail.lower()
+    assert db.scalar(select(PendingRegistration).where(PendingRegistration.email == "new-patient@clinic.test")) is None
+
+
+def test_registration_duplicate_shows_neutral_recovery_action(auth_workspace):
+    db, clinic, user = auth_workspace["db"], auth_workspace["clinic"], auth_workspace["patient"]
+    with patch.object(registration, "send_email_otp") as send_email, pytest.raises(HTTPException) as failure:
+        registration.register(
+            registration.RegistrationRequest(
+                full_name="Existing Patient", email=user.email, phone_number="9515336075",
+                password="PatientPassword!123", clinic_slug=clinic.slug, verification_channel="email",
+            ), db,
+        )
+    assert failure.value.status_code == 409
+    assert "sign in or reset" in failure.value.detail.lower()
+    send_email.assert_not_called()
+
+
+def test_registration_cooldown_is_reported_without_staging_code(auth_workspace):
+    db, clinic = auth_workspace["db"], auth_workspace["clinic"]
+    with (
+        patch.object(registration, "_pepper", return_value=b"R" * 40),
+        patch.object(registration, "_is_rate_limited", return_value=True),
+        patch.object(registration, "send_email_otp") as send_email,
+        pytest.raises(HTTPException) as failure,
+    ):
+        registration.register(
+            registration.RegistrationRequest(
+                full_name="Rate Limit Patient", email="rate-limit@clinic.test", phone_number="9515336075",
+                password="PatientPassword!123", clinic_slug=clinic.slug, verification_channel="email",
+            ), db,
+        )
+    assert failure.value.status_code == 429
+    assert failure.value.headers["Retry-After"] == "60"
+    send_email.assert_not_called()
+
+
 def test_unknown_or_unverified_reset_requests_do_not_send_codes(auth_workspace):
     db, user = auth_workspace["db"], auth_workspace["patient"]
     user.email_verified = False
@@ -136,7 +243,7 @@ def test_patient_email_registration_sends_otp_then_allows_verified_login(auth_wo
     ):
         registration.register(
             registration.RegistrationRequest(
-                full_name="Noah NewPatient", email="noah@clinic.test", phone_number="+919812345678",
+                full_name="Noah NewPatient", email="noah@clinic.test", phone_number="9515336075",
                 password="PatientPassword!123", clinic_slug=clinic.slug, verification_channel="email",
             ), db,
         )
@@ -150,6 +257,8 @@ def test_patient_email_registration_sends_otp_then_allows_verified_login(auth_wo
     assert login_response.user.role == UserRole.PATIENT.value
     assert login_response.user.email_verified is True
     assert login_response.user.phone_verified is False
+    created_user = db.get(User, login_response.user.id)
+    assert created_user.phone_number == "+919515336075"
     login_request = Request({"type": "http", "method": "POST", "path": "/auth/login", "headers": []})
     signed_in = auth.login(auth.LoginRequest(identifier="NOAH@CLINIC.TEST", password="PatientPassword!123"), login_request, db)
     assert signed_in.user.id == login_response.user.id

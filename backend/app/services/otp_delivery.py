@@ -68,11 +68,27 @@ def send_invitation_email(recipient: str, clinic_name: str, role: str, invite_ur
 def _twilio_client() -> tuple[TwilioClient, str]:
     account_sid = (settings.twilio_account_sid or "").strip()
     service_sid = (settings.twilio_verify_service_sid or "").strip()
-    auth_token = _secret_value(settings.twilio_auth_token, "TWILIO_AUTH_TOKEN")
 
     if not account_sid or not service_sid:
         raise RuntimeError("Twilio Verify settings are not fully configured.")
 
+    api_key_sid = (settings.twilio_api_key_sid or "").strip()
+    api_key_secret = settings.twilio_api_key_secret
+    if api_key_sid or api_key_secret is not None:
+        if not api_key_sid or api_key_secret is None or not api_key_secret.get_secret_value().strip():
+            raise RuntimeError("Set both TWILIO_API_KEY_SID and TWILIO_API_KEY_SECRET.")
+        client = TwilioClient(
+            api_key_sid,
+            api_key_secret.get_secret_value(),
+            account_sid=account_sid,
+        )
+        return client, service_sid
+
+    auth_token = _secret_value(settings.twilio_auth_token, "TWILIO_AUTH_TOKEN")
+    if auth_token.strip() == service_sid:
+        raise RuntimeError(
+            "TWILIO_AUTH_TOKEN contains the Verify Service SID. Configure a rotated Twilio API key or the actual Auth Token."
+        )
     return TwilioClient(account_sid, auth_token), service_sid
 
 

@@ -14,7 +14,7 @@ def test_registration_email_otp_is_sent_and_challenge_is_staged() -> None:
     ):
         sent = registration._send_registration_code(db, "email", "patient@example.test")
 
-    assert sent is True
+    assert sent == "sent"
     send_email.assert_called_once_with("patient@example.test", ANY)
     db.add.assert_called_once()
     db.rollback.assert_not_called()

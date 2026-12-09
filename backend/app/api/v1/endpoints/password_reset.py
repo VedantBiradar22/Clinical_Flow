@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.contacts import normalize_phone_number
 from app.core.config import settings
 from app.core.security import hash_password
 from app.db.session import get_db, set_auth_lookup, set_tenant_scope
@@ -35,7 +36,6 @@ OTP_MAX_EMAIL_SENDS_PER_HOUR = 5
 OTP_MAX_ATTEMPTS = 5
 
 EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-PHONE_PATTERN = re.compile(r"^\+[1-9]\d{7,14}$")
 
 GENERIC_REQUEST_MESSAGE = (
     "If a verified account matches those details, a verification code will be sent."
@@ -72,13 +72,13 @@ def _normalize_contact(channel: str, contact: str) -> str:
             raise HTTPException(status_code=422, detail="Enter a valid email address.")
         return value
 
-    if not PHONE_PATTERN.fullmatch(value):
+    try:
+        return normalize_phone_number(value)
+    except ValueError as exc:
         raise HTTPException(
             status_code=422,
-            detail="Enter a phone number in international format, such as +919876543210.",
-        )
-
-    return value
+            detail="Enter a valid phone number, such as +919515336075.",
+        ) from exc
 
 
 def _user_can_reset_password(user: User | None, channel: str) -> bool:

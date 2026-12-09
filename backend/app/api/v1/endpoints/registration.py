@@ -15,8 +15,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.v1.endpoints.auth import LoginResponse, UserResponse
+from app.core.contacts import normalize_phone_number
 from app.core.security import create_access_token, hash_password
-from app.db.session import get_db, set_tenant_scope
+from app.db.session import get_db, set_auth_lookup, set_tenant_scope
 from app.models.otp_challenge import EmailOtpChallenge
 from app.models.pending_registration import PendingRegistration
 from app.models.user import User, UserRole
@@ -35,11 +36,8 @@ MAX_SENDS_PER_HOUR = 5
 MAX_CODE_ATTEMPTS = 5
 
 EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-PHONE_PATTERN = re.compile(r"^\+[1-9]\d{7,14}$")
 
-GENERIC_MESSAGE = (
-    "If registration can proceed, a verification code will be sent."
-)
+GENERIC_MESSAGE = "Verification code sent. Enter it below to finish creating your account."
 INVALID_CODE_MESSAGE = "The verification code is invalid or expired."
 
 
@@ -85,13 +83,13 @@ def _normalize_contact(channel: str, contact: str) -> str:
             raise HTTPException(status_code=422, detail="Enter a valid email address.")
         return value
 
-    if not PHONE_PATTERN.fullmatch(value):
+    try:
+        return normalize_phone_number(value)
+    except ValueError as exc:
         raise HTTPException(
             status_code=422,
-            detail="Enter a phone number in international format, such as +919876543210.",
-        )
-
-    return value
+            detail="Enter a valid phone number, such as +919876543210.",
+        ) from exc
 
 
 def _pepper() -> bytes:
@@ -151,14 +149,14 @@ def _send_registration_code(
     db: Session,
     channel: str,
     contact: str,
-) -> bool:
+) -> str:
     now = int(time.time())
 
     # Each registration route sets tenant scope after resolving its clinic.
     recipient_hash = _recipient_hash(channel, contact)
 
     if _is_rate_limited(db, recipient_hash, now):
-        return False
+        return "rate_limited"
 
     challenge_id = str(uuid4())
     code = f"{secrets.randbelow(1_000_000):06d}"
@@ -179,7 +177,7 @@ def _send_registration_code(
             ).hexdigest()
     except Exception:
         logger.exception("Registration verification code could not be sent.")
-        return False
+        return "delivery_failed"
 
     previous = db.scalars(
         select(EmailOtpChallenge).where(
@@ -202,7 +200,7 @@ def _send_registration_code(
             attempts=0,
         )
     )
-    return True
+    return "sent"
 
 
 def _find_pending(
@@ -290,16 +288,15 @@ def register(
     if clinic is None:
         raise HTTPException(status_code=422, detail="Select an active clinic.")
 
-    # Resolve all subsequent member and pending-registration queries within
-    # the clinic selected from the trusted clinic directory.
-    set_tenant_scope(db, clinic.id)
-
     email = _normalize_contact("email", payload.email)
     phone_number = _normalize_contact("phone", payload.phone_number)
     channel = payload.verification_channel
     contact = email if channel == "email" else phone_number
     now = int(time.time())
 
+    # Contact identifiers are globally unique, so check globally before
+    # applying the selected clinic's tenant scope.
+    set_auth_lookup(db, True)
     existing_user = db.scalar(
         select(User.id).where(
             or_(
@@ -308,9 +305,20 @@ def register(
             )
         )
     )
+    set_auth_lookup(db, False)
 
     if existing_user is not None:
-        return RegistrationMessage(message=GENERIC_MESSAGE)
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "We couldn't start registration with these details. If you already "
+                "have an account, sign in or reset your password; otherwise check "
+                "the details and try again."
+            ),
+        )
+
+    # Pending registrations are always scoped to the selected active clinic.
+    set_tenant_scope(db, clinic.id)
 
     expired_or_duplicate = db.scalars(
         select(PendingRegistration).where(
@@ -335,9 +343,19 @@ def register(
         expires_at_epoch=now + PENDING_LIFETIME_SECONDS,
     )
 
-    if not _send_registration_code(db, channel, contact):
+    send_result = _send_registration_code(db, channel, contact)
+    if send_result != "sent":
         db.rollback()
-        return RegistrationMessage(message=GENERIC_MESSAGE)
+        if send_result == "rate_limited":
+            raise HTTPException(
+                status_code=429,
+                detail="Please wait 60 seconds before requesting another code.",
+                headers={"Retry-After": "60"},
+            )
+        raise HTTPException(
+            status_code=503,
+            detail="We couldn't send the verification code. Check the details and try again shortly.",
+        )
 
     db.add(pending)
 
@@ -345,7 +363,14 @@ def register(
         db.commit()
     except IntegrityError:
         db.rollback()
-        return RegistrationMessage(message=GENERIC_MESSAGE)
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "We couldn't complete registration with these details. If you already "
+                "have an account, sign in or reset your password; otherwise restart "
+                "registration and try again."
+            ),
+        )
 
     return RegistrationMessage(message=GENERIC_MESSAGE)
 
@@ -377,18 +402,28 @@ def resend_registration_code(
         )
     )
     if clinic is None:
-        return RegistrationMessage(message=GENERIC_MESSAGE)
+        raise HTTPException(status_code=400, detail="Could not resend the code. Restart registration or sign in.")
     set_tenant_scope(db, clinic.id)
     contact = _normalize_contact(payload.channel, payload.contact)
     now = int(time.time())
     pending = _find_pending(db, payload.channel, contact, now)
 
     if pending is None:
-        return RegistrationMessage(message=GENERIC_MESSAGE)
+        raise HTTPException(status_code=400, detail="Could not resend the code. Restart registration or sign in.")
 
-    if not _send_registration_code(db, payload.channel, contact):
+    send_result = _send_registration_code(db, payload.channel, contact)
+    if send_result != "sent":
         db.rollback()
-        return RegistrationMessage(message=GENERIC_MESSAGE)
+        if send_result == "rate_limited":
+            raise HTTPException(
+                status_code=429,
+                detail="Please wait 60 seconds before requesting another code.",
+                headers={"Retry-After": "60"},
+            )
+        raise HTTPException(
+            status_code=503,
+            detail="We couldn't send the verification code. Try again shortly.",
+        )
 
     db.commit()
     return RegistrationMessage(message=GENERIC_MESSAGE)

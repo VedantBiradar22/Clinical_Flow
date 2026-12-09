@@ -4,6 +4,7 @@ import Button from '../../components/ui/Button.jsx';
 import Field from '../../components/ui/Field.jsx';
 import Icon from '../../components/ui/Icon.jsx';
 import { apiRequest, saveAuthSession } from '../../lib/apiClient.js';
+import { normalizePhoneNumber } from '../../lib/phone.js';
 
 const emptyForm = {
   name: '', email: '', phone: '', password: '', confirmPassword: '',
@@ -46,7 +47,8 @@ export default function RegisterPage() {
     const nextErrors = {};
     if (!form.name.trim()) nextErrors.name = 'Enter your full name.';
     if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) nextErrors.email = 'Enter a valid email address.';
-    if (!/^\+[1-9]\d{7,14}$/.test(form.phone.trim())) nextErrors.phone = 'Use international format, for example +919876543210.';
+    const normalizedPhone = normalizePhoneNumber(form.phone);
+    if (!normalizedPhone) nextErrors.phone = 'Enter a valid phone number, for example +919876543210 or a 10-digit Indian mobile.';
     if (!form.clinicSlug) nextErrors.clinicSlug = 'Choose your clinic.';
     if (form.password.length < 8) nextErrors.password = 'Use at least 8 characters.';
     if (form.password !== form.confirmPassword) nextErrors.confirmPassword = 'The passwords do not match.';
@@ -57,12 +59,12 @@ export default function RegisterPage() {
 
     setIsSubmitting(true);
     try {
-      await apiRequest('/auth/register', {
+      const result = await apiRequest('/auth/register', {
         method: 'POST',
         body: {
           full_name: form.name.trim(),
           email: form.email.trim().toLowerCase(),
-          phone_number: form.phone.trim(),
+          phone_number: normalizedPhone,
           password: form.password,
           role: 'patient',
           clinic_slug: form.clinicSlug,
@@ -70,9 +72,9 @@ export default function RegisterPage() {
         },
       });
       setStage('verify');
-      setMessage('If the details can be registered, a one-time verification code was sent. Check your email or phone.');
+      setMessage(result?.message || 'Verification started. Check your selected inbox or phone for a code.');
     } catch (error) {
-      setErrors({ form: error.message });
+      setErrors({ form: error.message || 'We could not start registration. Check your details and try again.' });
     } finally {
       setIsSubmitting(false);
     }
@@ -87,7 +89,7 @@ export default function RegisterPage() {
     setIsSubmitting(true);
     setErrors({});
     try {
-      const contact = form.channel === 'email' ? form.email.trim().toLowerCase() : form.phone.trim();
+      const contact = form.channel === 'email' ? form.email.trim().toLowerCase() : normalizePhoneNumber(form.phone);
       const session = await apiRequest('/auth/registration/verify', {
         method: 'POST',
         body: { channel: form.channel, contact, clinic_slug: form.clinicSlug, code },
@@ -105,14 +107,14 @@ export default function RegisterPage() {
     setIsSubmitting(true);
     setErrors({});
     try {
-      const contact = form.channel === 'email' ? form.email.trim().toLowerCase() : form.phone.trim();
-      await apiRequest('/auth/registration/resend', {
+      const contact = form.channel === 'email' ? form.email.trim().toLowerCase() : normalizePhoneNumber(form.phone);
+      const result = await apiRequest('/auth/registration/resend', {
         method: 'POST',
         body: { channel: form.channel, contact, clinic_slug: form.clinicSlug },
       });
-      setMessage('If this registration is still eligible, a new code was sent.');
+      setMessage(result?.message || 'A new code was sent. Only the newest code works.');
     } catch (error) {
-      setErrors({ code: error.message });
+      setErrors({ code: error.message || 'We could not resend the code. Please try again shortly.' });
     } finally {
       setIsSubmitting(false);
     }

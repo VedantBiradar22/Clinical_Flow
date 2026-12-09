@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from app.api.v1.endpoints import health
 from app.api.v1.endpoints.auth import router as auth_router
+from app.api.v1.endpoints.login_otp import router as login_otp_router
 from app.api.v1.endpoints.password_reset import router as password_reset_router
 from app.api.v1.endpoints.registration import router as registration_router
 
@@ -35,6 +36,7 @@ api_router = APIRouter()
 
 api_router.include_router(health.router)
 api_router.include_router(auth_router)
+api_router.include_router(login_otp_router)
 api_router.include_router(registration_router)
 api_router.include_router(password_reset_router)
 api_router.include_router(appointments_router)

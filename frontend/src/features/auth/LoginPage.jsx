@@ -5,11 +5,11 @@ import Field from '../../components/ui/Field.jsx';
 import Icon from '../../components/ui/Icon.jsx';
 import { openDemoDashboard } from '../../app/demoNavigation.js';
 import { apiRequest, saveAuthSession } from '../../lib/apiClient.js';
+import { normalizePhoneNumber } from '../../lib/phone.js';
 
 
 function isValidPhone(value) {
-  const normalized = value.trim().replace(/[\s().-]/g, '');
-  return /^\+[1-9]\d{7,14}$/.test(normalized);
+  return Boolean(normalizePhoneNumber(value));
 }
 
 function isValidEmail(value) {
@@ -139,7 +139,10 @@ export default function LoginPage() {
   const [mode, setMode] = useState('login');
 
   const [loginMethod, setLoginMethod] = useState('phone');
+  const [loginAuthMode, setLoginAuthMode] = useState('password');
   const [recoveryMethod, setRecoveryMethod] = useState('phone');
+  const [loginOtpContact, setLoginOtpContact] = useState('');
+  const [loginOtpMessage, setLoginOtpMessage] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
 
@@ -158,6 +161,7 @@ export default function LoginPage() {
 
   const headings = {
     login: 'Welcome back',
+    'login-otp': 'Sign in with a code',
     request: 'Reset your password',
     verify: 'Verify your contact',
     reset: 'Choose a new password',
@@ -167,6 +171,7 @@ export default function LoginPage() {
   const descriptions = {
     login:
       'Sign in to manage clinic appointments, live patient queues, and clinical note summaries.',
+    'login-otp': 'Enter the six-digit code sent to your verified email address or phone number.',
     request:
       'Choose where to receive your password reset verification code.',
     verify:
@@ -211,6 +216,57 @@ export default function LoginPage() {
     setRecoveryMessage('');
   }
 
+  async function handleSendLoginCode(event) {
+    event.preventDefault();
+    const identifier = getIdentifier(loginMethod).trim();
+    const identifierError = validateIdentifier(loginMethod, identifier);
+    if (identifierError) {
+      setErrors({ loginIdentifier: identifierError });
+      return;
+    }
+
+    const contact = loginMethod === 'phone'
+      ? normalizePhoneNumber(identifier)
+      : identifier.toLowerCase();
+    setErrors({});
+    setIsSubmitting(true);
+    try {
+      const result = await apiRequest('/auth/login/otp/request', {
+        method: 'POST',
+        body: { channel: loginMethod, contact },
+      });
+      setLoginOtpContact(contact);
+      setLoginOtpMessage(result?.message || 'If a verified account matches, a code will be sent.');
+      setMode('login-otp');
+    } catch (error) {
+      setErrors({ form: error.message || 'Could not request a sign-in code. Try again shortly.' });
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  async function handleVerifyLoginCode(event) {
+    event.preventDefault();
+    if (!/^\d{6}$/.test(otp)) {
+      setErrors({ otp: 'Enter the six-digit code you received.' });
+      return;
+    }
+    setErrors({});
+    setIsSubmitting(true);
+    try {
+      const result = await apiRequest('/auth/login/otp/verify', {
+        method: 'POST',
+        body: { channel: loginMethod, contact: loginOtpContact, code: otp },
+      });
+      saveAuthSession(result);
+      openDemoDashboard(result.user.role);
+    } catch (error) {
+      setErrors({ otp: error.message || 'The code could not be verified. Request a new one and retry.' });
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
   async function handleLogin(event) {
     event.preventDefault();
 
@@ -235,7 +291,7 @@ export default function LoginPage() {
     try {
       const normalizedIdentifier =
         loginMethod === 'phone'
-          ? identifier.replace(/[\s().-]/g, '')
+          ? normalizePhoneNumber(identifier)
           : identifier.toLowerCase();
 
       const loginResponse = await apiRequest('/auth/login', {
@@ -373,7 +429,7 @@ export default function LoginPage() {
       footerNote="Secure clinic access"
     >
       {mode === 'login' && (
-        <form className="auth-form" onSubmit={handleLogin} noValidate>
+        <form className="auth-form" onSubmit={loginAuthMode === 'password' ? handleLogin : handleSendLoginCode} noValidate>
           <MethodSwitcher
             value={loginMethod}
             label="Choose phone or email sign-in"
@@ -397,6 +453,12 @@ export default function LoginPage() {
             }}
           />
 
+          <div className="auth-method-switch" role="group" aria-label="Choose sign-in method">
+            <button type="button" className={loginAuthMode === 'password' ? 'auth-method-switch__option is-active' : 'auth-method-switch__option'} aria-pressed={loginAuthMode === 'password'} onClick={() => { setLoginAuthMode('password'); setErrors({}); }}>Password</button>
+            <button type="button" className={loginAuthMode === 'otp' ? 'auth-method-switch__option is-active' : 'auth-method-switch__option'} aria-pressed={loginAuthMode === 'otp'} onClick={() => { setLoginAuthMode('otp'); setErrors({}); }}>One-time code</button>
+          </div>
+
+          {loginAuthMode === 'password' ? <>
           <PasswordField
             id="login-password"
             label="Password"
@@ -433,6 +495,9 @@ export default function LoginPage() {
               Forgot password?
             </button>
           </div>
+          </> : (
+            <p className="inline-notice">A code can be sent to a verified {loginMethod === 'phone' ? 'phone number' : 'email address'}. If you have not verified it, sign in with your password first.</p>
+          )}
 
           {errors.form && (
             <p className="form-alert" role="alert">
@@ -440,18 +505,51 @@ export default function LoginPage() {
             </p>
           )}
 
-          <Button
-            type="submit"
-            className="auth-submit"
-            disabled={isSubmitting}
-          >
-            {isSubmitting ? 'Signing in…' : 'Login'}
-          </Button>
+          {loginAuthMode === 'password' ? (
+            <Button type="submit" className="auth-submit" disabled={isSubmitting}>
+              {isSubmitting ? 'Signing in…' : 'Login'}
+            </Button>
+          ) : (
+            <Button type="submit" className="auth-submit" disabled={isSubmitting}>
+              {isSubmitting ? 'Sending code…' : 'Send sign-in code'}
+            </Button>
+          )}
 
           <p className="auth-switch">
             New to ClinicFlow?{' '}
             <a href="?screen=register">Register account</a>
           </p>
+        </form>
+      )}
+
+      {mode === 'login-otp' && (
+        <form className="auth-form" onSubmit={handleVerifyLoginCode} noValidate>
+          <div className="auth-recovery-note" role="status">
+            <strong>Check your {loginMethod === 'phone' ? 'text messages' : 'email'}.</strong>
+            <span>{loginOtpMessage}</span>
+          </div>
+          <p className="auth-recovery-destination">
+            Code destination: {loginMethod === 'phone' ? maskPhone(loginOtpContact) : maskEmail(loginOtpContact)}. Codes expire in 10 minutes.
+          </p>
+          <Field
+            id="login-otp-code"
+            label="6-digit sign-in code"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={6}
+            placeholder="Enter the code you received"
+            value={otp}
+            error={errors.otp}
+            onChange={(event) => { setOtp(event.target.value.replace(/\D/g, '').slice(0, 6)); setErrors({}); }}
+          />
+          {errors.form && <p className="form-alert" role="alert">{errors.form}</p>}
+          <Button type="submit" className="auth-submit" disabled={isSubmitting}>
+            {isSubmitting ? 'Verifying…' : 'Verify and sign in'}
+          </Button>
+          <button type="button" className="auth-recovery-back" disabled={isSubmitting} onClick={() => { setMode('login'); setOtp(''); setErrors({}); }}>
+            <Icon name="arrowLeft" size={16} />
+            <span>Back to login</span>
+          </button>
         </form>
       )}
 

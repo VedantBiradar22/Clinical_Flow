@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.contacts import normalize_phone_number
 from app.core.security import (
     create_access_token,
     decode_access_token,
@@ -23,7 +24,6 @@ router = APIRouter(prefix="/auth", tags=["Authentication"])
 bearer_scheme = HTTPBearer(auto_error=False)
 
 EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-PHONE_PATTERN = re.compile(r"^\+[1-9]\d{7,14}$")
 
 
 class LoginRequest(BaseModel):
@@ -73,11 +73,13 @@ def _normalize_identifier(identifier: str) -> tuple[str, str]:
             raise HTTPException(status_code=422, detail="Enter a valid email address.")
         return "email", value
 
-    if not PHONE_PATTERN.fullmatch(value):
+    try:
+        value = normalize_phone_number(value)
+    except ValueError as exc:
         raise HTTPException(
             status_code=422,
-            detail="Enter a valid email or phone number in international format.",
-        )
+            detail="Enter a valid email or phone number, such as +919515336075.",
+        ) from exc
 
     return "phone", value
 

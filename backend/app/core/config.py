@@ -45,6 +45,8 @@ class Settings(BaseSettings):
     # Twilio Verify SMS settings. Keep credentials in .env.
     twilio_account_sid: str | None = None
     twilio_auth_token: SecretStr | None = None
+    twilio_api_key_sid: str | None = None
+    twilio_api_key_secret: SecretStr | None = None
     twilio_verify_service_sid: str | None = None
 
     model_config = SettingsConfigDict(
@@ -93,6 +95,19 @@ class Settings(BaseSettings):
             or not (self.brevo_sender_email or "").strip()
         ):
             raise ValueError("Production email OTP requires a Brevo API key and verified sender email.")
+
+        has_twilio_api_key = bool(
+            (self.twilio_api_key_sid or "").strip()
+            and self.twilio_api_key_secret is not None
+            and self.twilio_api_key_secret.get_secret_value().strip()
+        )
+        has_twilio_auth_token = bool(
+            self.twilio_auth_token is not None
+            and self.twilio_auth_token.get_secret_value().strip()
+            and self.twilio_auth_token.get_secret_value().strip() != (self.twilio_verify_service_sid or "").strip()
+        )
+        if not (self.twilio_account_sid and self.twilio_verify_service_sid and (has_twilio_api_key or has_twilio_auth_token)):
+            raise ValueError("Production SMS OTP requires Twilio account, Verify service, and valid API-key or auth-token credentials.")
 
         if self.clinical_ai_enabled:
             selected_key = (
