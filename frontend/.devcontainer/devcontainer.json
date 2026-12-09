@@ -1,0 +1,14 @@
+{
+  "name": "ClinicalAPP Frontend",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:1-22-bookworm",
+  "forwardPorts": [5173],
+  "portsAttributes": {
+    "5173": {
+      "label": "ClinicalAPP",
+      "onAutoForward": "openBrowser"
+    }
+  },
+  "postCreateCommand": "npm ci",
+  "postStartCommand": "npm run dev -- --host 0.0.0.0",
+  "shutdownAction": "stopContainer"
+}

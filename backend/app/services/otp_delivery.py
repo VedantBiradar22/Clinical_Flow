@@ -1,0 +1,93 @@
+import httpx
+from pydantic import SecretStr
+from twilio.rest import Client as TwilioClient
+
+from app.core.config import settings
+
+
+def _secret_value(value: SecretStr | None, setting_name: str) -> str:
+    if value is None or not value.get_secret_value().strip():
+        raise RuntimeError(f"{setting_name} is not configured.")
+    return value.get_secret_value()
+
+
+def send_email_otp(recipient: str, code: str) -> None:
+    api_key = _secret_value(settings.brevo_api_key, "BREVO_API_KEY")
+    sender_email = (settings.brevo_sender_email or "").strip()
+
+    if not sender_email:
+        raise RuntimeError("BREVO_SENDER_EMAIL is not configured.")
+
+    response = httpx.post(
+        "https://api.brevo.com/v3/smtp/email",
+        headers={
+            "api-key": api_key,
+            "accept": "application/json",
+            "content-type": "application/json",
+        },
+        json={
+            "sender": {
+                "name": settings.brevo_sender_name,
+                "email": sender_email,
+            },
+            "to": [{"email": recipient}],
+            "subject": "Your ClinicFlow verification code",
+            "textContent": (
+                f"Your ClinicFlow verification code is {code}. "
+                "It expires in 10 minutes. Do not share this code."
+            ),
+        },
+        timeout=10.0,
+    )
+    response.raise_for_status()
+
+
+def send_invitation_email(recipient: str, clinic_name: str, role: str, invite_url: str) -> None:
+    api_key = _secret_value(settings.brevo_api_key, "BREVO_API_KEY")
+    sender_email = (settings.brevo_sender_email or "").strip()
+    if not sender_email:
+        raise RuntimeError("BREVO_SENDER_EMAIL is not configured.")
+
+    response = httpx.post(
+        "https://api.brevo.com/v3/smtp/email",
+        headers={"api-key": api_key, "accept": "application/json", "content-type": "application/json"},
+        json={
+            "sender": {"name": settings.brevo_sender_name, "email": sender_email},
+            "to": [{"email": recipient}],
+            "subject": f"Join {clinic_name} on ClinicFlow",
+            "textContent": (
+                f"You have been invited to join {clinic_name} as {role}. "
+                f"Accept the invitation within 72 hours: {invite_url}"
+            ),
+        },
+        timeout=10.0,
+    )
+    response.raise_for_status()
+
+
+def _twilio_client() -> tuple[TwilioClient, str]:
+    account_sid = (settings.twilio_account_sid or "").strip()
+    service_sid = (settings.twilio_verify_service_sid or "").strip()
+    auth_token = _secret_value(settings.twilio_auth_token, "TWILIO_AUTH_TOKEN")
+
+    if not account_sid or not service_sid:
+        raise RuntimeError("Twilio Verify settings are not fully configured.")
+
+    return TwilioClient(account_sid, auth_token), service_sid
+
+
+def send_sms_otp(phone_e164: str) -> None:
+    client, service_sid = _twilio_client()
+    client.verify.v2.services(service_sid).verifications.create(
+        to=phone_e164,
+        channel="sms",
+    )
+
+
+def verify_sms_otp(phone_e164: str, code: str) -> bool:
+    client, service_sid = _twilio_client()
+    result = client.verify.v2.services(service_sid).verification_checks.create(
+        to=phone_e164,
+        code=code,
+    )
+    return result.status == "approved"

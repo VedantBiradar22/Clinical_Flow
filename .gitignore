@@ -1,0 +1,40 @@
+# Local environment and generated artifacts
+.env
+.env.*
+!.env.example
+!.env.*.example
+frontend/.env
+frontend/.env.*
+!frontend/.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
+!backend/.env.*.example
+
+# Dependencies, build output, caches
+**/node_modules/
+**/.venv/
+**/__pycache__/
+**/.pytest_cache/
+**/.mypy_cache/
+**/.ruff_cache/
+**/.vite/
+**/dist/
+**/coverage/
+**/.coverage
+*.py[cod]
+
+# Local and demo databases / backups
+*.db
+*.sqlite
+*.sqlite3
+*.bak
+*.dump
+
+# Credentials / machine-local files
+*.pem
+*.key
+.DS_Store
+Thumbs.db
+.vscode/
+.pdf-build/

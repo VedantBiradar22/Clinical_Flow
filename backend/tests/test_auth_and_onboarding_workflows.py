@@ -1,0 +1,270 @@
+from urllib.parse import urlparse, parse_qs
+from uuid import UUID, uuid4
+
+import pytest
+from fastapi import HTTPException
+from sqlalchemy import create_engine, event, select
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+from starlette.requests import Request
+from unittest.mock import patch
+
+from app.api.v1.endpoints import auth, invitations, password_reset, registration
+from app.core.security import hash_password, verify_password
+from app.db.base import Base
+from app.db.session import set_tenant_scope
+from app.models import Clinic, DoctorProfile, User, UserRole
+from app.models.clinic_invitation import ClinicInvitation
+
+
+@pytest.fixture
+def auth_workspace():
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+
+    @event.listens_for(engine, "connect")
+    def enable_foreign_keys(connection, _record):
+        connection.execute("PRAGMA foreign_keys=ON")
+
+    Base.metadata.create_all(engine)
+    Session = sessionmaker(bind=engine, expire_on_commit=False)
+    db = Session()
+    clinic = Clinic(id=uuid4(), name="Harbor Clinic", slug=f"harbor-{uuid4().hex[:8]}", timezone="Asia/Kolkata", is_active=True)
+    db.add(clinic)
+    db.commit()
+    patient = User(
+        id=uuid4(), clinic_id=clinic.id, full_name="Mina Patient",
+        email=f"mina-{uuid4().hex[:6]}@clinic.test", phone_number=f"+9198{uuid4().int % 10**10:010d}",
+        hashed_password=hash_password("InitialPassword!123"), role=UserRole.PATIENT,
+        is_active=True, email_verified=True, phone_verified=True,
+    )
+    admin = User(
+        id=uuid4(), clinic_id=clinic.id, full_name="Ari Admin",
+        email=f"ari-{uuid4().hex[:6]}@clinic.test", phone_number=f"+9197{uuid4().int % 10**10:010d}",
+        hashed_password=hash_password("InitialPassword!123"), role=UserRole.ADMIN,
+        is_active=True, email_verified=True, phone_verified=True,
+    )
+    db.add_all([patient, admin])
+    db.commit()
+    result = {"engine": engine, "db": db, "clinic": clinic, "patient": patient, "admin": admin}
+    try:
+        yield result
+    finally:
+        db.close()
+        Base.metadata.drop_all(engine)
+        engine.dispose()
+
+
+def test_verified_patient_email_password_reset_is_one_time(auth_workspace):
+    db, user = auth_workspace["db"], auth_workspace["patient"]
+    with (
+        patch.object(password_reset, "_pepper", return_value=b"P" * 40),
+        patch.object(password_reset.secrets, "randbelow", return_value=314159),
+        patch.object(password_reset, "send_email_otp") as send_email,
+    ):
+        response = password_reset.request_password_reset(
+            password_reset.PasswordResetRequest(channel="email", contact=user.email.upper()), db,
+        )
+        assert response.message == password_reset.GENERIC_REQUEST_MESSAGE
+        send_email.assert_called_once_with(user.email, "314159")
+
+        with pytest.raises(HTTPException) as wrong:
+            password_reset.complete_password_reset(
+                password_reset.PasswordResetComplete(
+                    channel="email", contact=user.email, code="000000", new_password="NewPassword!456",
+                ), db,
+            )
+        assert wrong.value.status_code == 400
+
+        password_reset.complete_password_reset(
+            password_reset.PasswordResetComplete(
+                channel="email", contact=user.email, code="314159", new_password="NewPassword!456",
+            ), db,
+        )
+        db.refresh(user)
+        assert verify_password("NewPassword!456", user.hashed_password)
+        assert not verify_password("InitialPassword!123", user.hashed_password)
+
+        with pytest.raises(HTTPException) as replay:
+            password_reset.complete_password_reset(
+                password_reset.PasswordResetComplete(
+                    channel="email", contact=user.email, code="314159", new_password="AnotherPassword!7",
+                ), db,
+            )
+        assert replay.value.status_code == 400
+
+
+def test_sms_password_reset_uses_twilio_verify_result(auth_workspace):
+    db, user = auth_workspace["db"], auth_workspace["patient"]
+    with (
+        patch.object(password_reset, "send_sms_otp") as send_sms,
+        patch.object(password_reset, "verify_sms_otp", return_value=True) as verify_sms,
+    ):
+        password_reset.request_password_reset(
+            password_reset.PasswordResetRequest(channel="phone", contact=user.phone_number), db,
+        )
+        send_sms.assert_called_once_with(user.phone_number)
+        password_reset.complete_password_reset(
+            password_reset.PasswordResetComplete(
+                channel="phone", contact=user.phone_number, code="123456", new_password="SmsPassword!456",
+            ), db,
+        )
+        verify_sms.assert_called_once_with(user.phone_number, "123456")
+        db.refresh(user)
+        assert verify_password("SmsPassword!456", user.hashed_password)
+
+
+def test_unknown_or_unverified_reset_requests_do_not_send_codes(auth_workspace):
+    db, user = auth_workspace["db"], auth_workspace["patient"]
+    user.email_verified = False
+    db.commit()
+    with patch.object(password_reset, "send_email_otp") as send_email:
+        for address in ("unknown@clinic.test", user.email):
+            response = password_reset.request_password_reset(
+                password_reset.PasswordResetRequest(channel="email", contact=address), db,
+            )
+            assert response.message == password_reset.GENERIC_REQUEST_MESSAGE
+        send_email.assert_not_called()
+
+
+def test_patient_email_registration_sends_otp_then_allows_verified_login(auth_workspace):
+    db, clinic = auth_workspace["db"], auth_workspace["clinic"]
+    codes = []
+    with (
+        patch.object(registration, "_pepper", return_value=b"R" * 40),
+        patch.object(registration.secrets, "randbelow", return_value=852741),
+        patch.object(registration, "send_email_otp", side_effect=lambda email, code: codes.append((email, code))),
+    ):
+        registration.register(
+            registration.RegistrationRequest(
+                full_name="Noah NewPatient", email="noah@clinic.test", phone_number="+919812345678",
+                password="PatientPassword!123", clinic_slug=clinic.slug, verification_channel="email",
+            ), db,
+        )
+        assert codes == [("noah@clinic.test", "852741")]
+        login_response = registration.verify_registration(
+            registration.RegistrationVerifyRequest(
+                channel="email", contact="noah@clinic.test", clinic_slug=clinic.slug, code="852741",
+            ), db,
+        )
+
+    assert login_response.user.role == UserRole.PATIENT.value
+    assert login_response.user.email_verified is True
+    assert login_response.user.phone_verified is False
+    login_request = Request({"type": "http", "method": "POST", "path": "/auth/login", "headers": []})
+    signed_in = auth.login(auth.LoginRequest(identifier="NOAH@CLINIC.TEST", password="PatientPassword!123"), login_request, db)
+    assert signed_in.user.id == login_response.user.id
+    with pytest.raises(HTTPException) as unverified_phone:
+        auth.login(auth.LoginRequest(identifier="+919812345678", password="PatientPassword!123"), login_request, db)
+    assert unverified_phone.value.status_code == 401
+
+
+def test_doctor_and_receptionist_join_by_clinic_admin_invitation(auth_workspace):
+    db, admin, clinic = auth_workspace["db"], auth_workspace["admin"], auth_workspace["clinic"]
+    set_tenant_scope(db, clinic.id, actor_user_id=admin.id)
+    with patch.object(invitations, "send_invitation_email") as send_invite:
+        doctor_invite = invitations.create_staff_invitation(
+            invitations.StaffInvitationRequest(email="doctor@clinic.test", role="doctor", specialization="Cardiology"),
+            db, admin,
+        )
+        invite_url = send_invite.call_args.args[3]
+        doctor_token = parse_qs(urlparse(invite_url).query)["token"][0]
+        doctor_result = invitations.accept_invitation(
+            invitations.InvitationAcceptRequest(
+                token=doctor_token, full_name="Dr. Nia", phone_number="+919811112222",
+                password="InvitedDoctorPass!123", specialization="Cardiology",
+            ), db,
+        )
+        assert doctor_result.user["role"] == "doctor"
+        doctor = db.scalar(select(User).where(User.email == "doctor@clinic.test"))
+        profile = db.scalar(select(DoctorProfile).where(DoctorProfile.user_id == doctor.id))
+        assert profile is not None and profile.specialization == "Cardiology"
+        with pytest.raises(HTTPException):
+            invitations.accept_invitation(
+                invitations.InvitationAcceptRequest(
+                    token=doctor_token, full_name="Dr. Nia", phone_number="+919811112222",
+                    password="InvitedDoctorPass!123", specialization="Cardiology",
+                ), db,
+            )
+
+        receptionist_invite = invitations.create_staff_invitation(
+            invitations.StaffInvitationRequest(email="desk@clinic.test", role="receptionist"), db, admin,
+        )
+        invite_url = send_invite.call_args.args[3]
+        receptionist_token = parse_qs(urlparse(invite_url).query)["token"][0]
+        receptionist_result = invitations.accept_invitation(
+            invitations.InvitationAcceptRequest(
+                token=receptionist_token, full_name="Rae Desk", phone_number="+919833334444",
+                password="InvitedReceptionist!456",
+            ), db,
+        )
+        assert receptionist_result.user["role"] == "receptionist"
+        assert db.scalar(select(DoctorProfile).where(DoctorProfile.user_id == UUID(receptionist_result.user["id"]))) is None
+        assert doctor_invite.delivery_sent and receptionist_invite.delivery_sent
+from app.api.v1.endpoints import admin_doctors, admin_receptionists, platform
+from app.models import PlatformAdmin
+
+
+def test_clinic_admin_can_create_manage_doctor_and_receptionist(auth_workspace):
+    db, admin, clinic = auth_workspace["db"], auth_workspace["admin"], auth_workspace["clinic"]
+    set_tenant_scope(db, clinic.id, actor_user_id=admin.id)
+    doctor_payload = admin_doctors.DoctorCreateRequest(
+        full_name="Dr. Directory Test", email="directory-doctor@clinic.test",
+        phone_number="+919866660001", initial_password="DoctorInitial!123",
+        contact_verified_by_admin=True, specialization="Dermatology",
+        experience_years=6, consultation_fee="45.00", bio=None,
+        availability=[admin_doctors.AvailabilityInput(
+            weekday=1, start_time="09:00", end_time="12:00", slot_minutes=30,
+        )],
+    )
+    created_doctor = admin_doctors.create_doctor(doctor_payload, db, admin)
+    assert created_doctor.full_name == "Dr. Directory Test"
+    assert created_doctor.specialization == "Dermatology"
+    disabled_doctor = admin_doctors.update_doctor_status(
+        created_doctor.doctor_profile_id,
+        admin_doctors.DoctorStatusRequest(is_active=False), db, admin,
+    )
+    assert disabled_doctor.is_active is False
+
+    receptionist_payload = admin_receptionists.ReceptionistCreateRequest(
+        full_name="Rae Directory Test", email="directory-desk@clinic.test",
+        phone_number="+919866660002", initial_password="ReceptionInitial!123",
+        contact_verified_by_admin=True,
+    )
+    created_receptionist = admin_receptionists.create_receptionist(receptionist_payload, db, admin)
+    assert created_receptionist.full_name == "Rae Directory Test"
+    disabled_receptionist = admin_receptionists.update_receptionist_status(
+        created_receptionist.id,
+        admin_receptionists.ReceptionistStatusRequest(is_active=False), db, admin,
+    )
+    assert disabled_receptionist.is_active is False
+
+
+def test_platform_create_clinic_invite_and_owner_accept_flow(auth_workspace):
+    db = auth_workspace["db"]
+    owner = PlatformAdmin(
+        id=uuid4(), full_name="Platform Owner", email="owner@platform.test",
+        hashed_password=hash_password("PlatformPass!2345"), is_active=True,
+    )
+    db.add(owner)
+    db.commit()
+    payload = platform.ClinicCreateRequest(
+        name="Fresh Platform Clinic", registration_number=f"REG-{uuid4().hex[:8]}",
+        city="Pune", state="Maharashtra", phone_number="+919855550001",
+        timezone="Asia/Kolkata", owner_email="new-owner@fresh.test",
+    )
+    with patch.object(platform, "send_invitation_email") as send_invite:
+        created = platform.create_platform_clinic(payload, db, owner)
+        assert created.status == "pending"
+        assert created.invitation_sent is True
+        url = send_invite.call_args.args[3]
+        token = parse_qs(urlparse(url).query)["token"][0]
+
+    accepted = invitations.accept_invitation(
+        invitations.InvitationAcceptRequest(
+            token=token, full_name="Fresh Clinic Admin", phone_number="+919855550002",
+            password="FreshClinicAdmin!2345",
+        ), db,
+    )
+    assert accepted.user["role"] == "admin"
+    clinic = db.get(Clinic, created.id)
+    assert clinic is not None and clinic.status == "active" and clinic.is_active is True

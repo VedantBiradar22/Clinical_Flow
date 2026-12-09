@@ -1,0 +1,444 @@
+.patient-record-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 22px 24px;
+  margin-bottom: 18px;
+  border: 1px solid var(--color-border);
+  border-radius: 13px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 3%);
+}
+
+.patient-record-identity {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+.avatar--record {
+  width: 62px;
+  height: 62px;
+  font-size: 18px;
+}
+
+.patient-record-identity h1 {
+  margin: 0 0 4px;
+  font-size: 27px;
+  letter-spacing: -.04em;
+}
+
+.patient-record-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 15px;
+  margin-top: 8px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.patient-record-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.patient-record-meta svg {
+  color: var(--color-primary);
+}
+
+.allergy-warning {
+  margin: 7px 0 0;
+  color: #b91c1c;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.patient-record-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* Style the history link without overriding button text colors. */
+.patient-record-actions > a:not(.button) {
+  color: var(--color-primary);
+  font-size: 12px;
+}
+
+/* Keep the consultation button label white on its teal background. */
+.patient-record-actions > a.button--primary {
+  color: #fff;
+}
+
+.history-panel {
+  padding-bottom: 10px;
+}
+
+.visit-timeline {
+  position: relative;
+  display: grid;
+  gap: 22px;
+  padding-left: 18px;
+}
+
+.visit-timeline::before {
+  position: absolute;
+  top: 7px;
+  bottom: 2px;
+  left: 8px;
+  width: 1px;
+  background: #cbd5e1;
+  content: '';
+}
+
+.visit-item {
+  position: relative;
+  display: grid;
+  gap: 8px;
+}
+
+.visit-item__dot {
+  position: absolute;
+  top: 5px;
+  left: -18px;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--color-primary);
+  border-radius: 50%;
+  background: #fff;
+}
+
+.visit-item:first-child .visit-item__dot {
+  background: var(--color-primary);
+}
+
+.visit-item__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.visit-item__heading h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.visit-item__heading > span {
+  color: var(--color-text-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.visit-item > p {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.visit-item > p strong {
+  color: var(--color-text);
+}
+
+.ai-summary-card {
+  padding: 11px;
+  border: 1px solid #ccefe7;
+  border-radius: 11px;
+  background: #f0fdfa;
+}
+
+.ai-summary-card > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--color-primary);
+  font-size: 11px;
+}
+
+.ai-summary-card p {
+  margin: 5px 0 0;
+  color: #334155;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.current-appointment-card {
+  border-color: var(--color-primary);
+  background: #f0fdfa;
+}
+
+.current-appointment-card h3 {
+  margin: 16px 0 4px;
+  font-size: 17px;
+}
+
+.current-appointment-card > p {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.current-appointment-card__details {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  padding-top: 12px;
+  margin-top: 14px;
+  border-top: 1px solid #ccefe7;
+}
+
+.current-appointment-card__details > div {
+  display: grid;
+  gap: 2px;
+}
+
+.current-appointment-card__details small,
+.vitals-grid small,
+.medication-row small {
+  color: var(--color-text-muted);
+  font-size: 11px;
+}
+
+.current-appointment-card__details strong {
+  font-size: 13px;
+}
+
+.vitals-card h2,
+.patient-contact h2 {
+  margin: 0 0 12px;
+  font-size: 16px;
+}
+
+.vitals-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+}
+
+.vitals-grid > div {
+  display: grid;
+  gap: 3px;
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 11px;
+  background: #f8fafc;
+}
+
+.vitals-grid strong {
+  font-size: 16px;
+}
+
+.medication-row {
+  display: grid;
+  gap: 4px;
+  padding-top: 12px;
+  margin-top: 12px;
+  border-top: 1px solid var(--color-border);
+}
+
+.medication-row strong {
+  font-size: 13px;
+}
+
+.patient-contact p {
+  margin: 5px 0;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.patient-contact .badge {
+  margin-top: 8px;
+}
+
+.clinical-patient-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 16px 20px;
+  margin-bottom: 18px;
+}
+
+.clinical-patient-bar > div {
+  display: grid;
+  gap: 3px;
+}
+
+.clinical-patient-bar small {
+  color: var(--color-text-muted);
+  font-size: 11px;
+}
+
+.clinical-patient-bar strong {
+  font-size: 13px;
+}
+
+.clinical-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.clinical-input-panel {
+  display: grid;
+  gap: 12px;
+}
+
+.clinical-input-panel .panel__heading {
+  padding-bottom: 12px;
+  margin-bottom: 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.clinical-input-panel .panel__heading h2 {
+  font-size: 17px;
+}
+
+.clinical-input-panel > .button {
+  justify-self: end;
+}
+
+.field__textarea {
+  min-height: 70px;
+  resize: vertical;
+  line-height: 1.45;
+}
+
+.clinical-summary-panel {
+  display: grid;
+  gap: 12px;
+}
+
+.clinical-summary-panel .panel__heading {
+  padding-bottom: 12px;
+  margin-bottom: 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.clinical-summary-title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.clinical-summary-title .feature-card__icon {
+  width: 32px;
+  height: 32px;
+  margin: 0;
+}
+
+.clinical-summary-title h2 {
+  font-size: 17px;
+}
+
+.review-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 11px;
+  border: 1px solid #fdba74;
+  border-radius: 11px;
+  color: #7c2d12;
+  background: #fff7ed;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.review-alert svg {
+  flex: 0 0 auto;
+  color: #c2410c;
+}
+
+.summary-sections {
+  display: grid;
+  gap: 9px;
+}
+
+.summary-section {
+  padding: 11px;
+  border: 1px solid var(--color-border);
+  border-radius: 11px;
+  background: #f8fafc;
+}
+
+.summary-section h3 {
+  margin: 0 0 4px;
+  color: var(--color-primary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.summary-section p {
+  margin: 0;
+  color: #334155;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.summary-section textarea {
+  min-height: 58px;
+}
+
+.summary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+}
+
+.table-link {
+  color: var(--color-primary);
+  font-size: 12px;
+}
+
+@media (max-width: 1000px) {
+  .clinical-workspace {
+    grid-template-columns: 1fr;
+  }
+
+  .patient-record-head {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .patient-record-actions {
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 620px) {
+  .patient-record-identity {
+    align-items: flex-start;
+  }
+
+  .patient-record-identity h1 {
+    font-size: 22px;
+  }
+
+  .patient-record-actions .button {
+    flex: 1;
+  }
+
+  .visit-item__heading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .clinical-patient-bar > div {
+    width: calc(50% - 10px);
+  }
+
+  .clinical-patient-bar > .badge {
+    width: fit-content;
+  }
+}
