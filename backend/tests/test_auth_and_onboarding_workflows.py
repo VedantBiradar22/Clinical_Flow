@@ -10,6 +10,7 @@ from starlette.requests import Request
 from unittest.mock import patch
 
 from app.api.v1.endpoints import auth, invitations, login_otp, password_reset, registration
+from app.core.config import settings
 from app.core.security import hash_password, verify_password
 from app.db.base import Base
 from app.db.session import set_tenant_scope
@@ -97,6 +98,7 @@ def test_verified_patient_email_password_reset_is_one_time(auth_workspace):
 def test_sms_password_reset_uses_twilio_verify_result(auth_workspace):
     db, user = auth_workspace["db"], auth_workspace["patient"]
     with (
+        patch.object(settings, "sms_otp_enabled", True),
         patch.object(password_reset, "send_sms_otp") as send_sms,
         patch.object(password_reset, "verify_sms_otp", return_value=True) as verify_sms,
     ):
@@ -142,6 +144,7 @@ def test_email_login_otp_sends_verifies_and_cannot_be_replayed(auth_workspace):
 def test_phone_login_otp_accepts_indian_local_number_and_uses_twilio(auth_workspace):
     db, user = auth_workspace["db"], auth_workspace["patient"]
     with (
+        patch.object(settings, "sms_otp_enabled", True),
         patch.object(login_otp, "_pepper", return_value=b"P" * 40),
         patch.object(login_otp, "send_sms_otp") as send_sms,
         patch.object(login_otp, "verify_sms_otp", return_value=True) as verify_sms,
@@ -157,6 +160,40 @@ def test_phone_login_otp_accepts_indian_local_number_and_uses_twilio(auth_worksp
         )
         assert result.user.id == user.id
         verify_sms.assert_called_once_with(user.phone_number, "135790")
+
+
+def test_sms_otp_endpoints_fail_clearly_while_sms_is_disabled(auth_workspace):
+    db, clinic, user = auth_workspace["db"], auth_workspace["clinic"], auth_workspace["patient"]
+    with (
+        patch.object(settings, "sms_otp_enabled", False),
+        patch.object(registration, "send_sms_otp") as registration_sms,
+        patch.object(login_otp, "send_sms_otp") as login_sms,
+        patch.object(password_reset, "send_sms_otp") as reset_sms,
+    ):
+        with pytest.raises(HTTPException) as registration_error:
+            registration.register(
+                registration.RegistrationRequest(
+                    full_name="SMS Test Patient", email="sms-test@clinic.test", phone_number="9515336075",
+                    password="PatientPassword!123", clinic_slug=clinic.slug, verification_channel="phone",
+                ), db,
+            )
+        assert registration_error.value.status_code == 503
+
+        with pytest.raises(HTTPException) as login_error:
+            login_otp.request_login_otp(
+                login_otp.OtpRequest(channel="phone", contact=user.phone_number), db,
+            )
+        assert login_error.value.status_code == 503
+
+        with pytest.raises(HTTPException) as reset_error:
+            password_reset.request_password_reset(
+                password_reset.PasswordResetRequest(channel="phone", contact=user.phone_number), db,
+            )
+        assert reset_error.value.status_code == 503
+
+    registration_sms.assert_not_called()
+    login_sms.assert_not_called()
+    reset_sms.assert_not_called()
 
 
 def test_login_otp_request_does_not_disclose_unknown_account(auth_workspace):

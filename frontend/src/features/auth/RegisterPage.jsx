@@ -143,12 +143,7 @@ export default function RegisterPage() {
             <Field id="register-email" label="Email address" type="email" autoComplete="email" placeholder="jordan@example.com" value={form.email} onChange={(event) => setValue('email', event.target.value)} error={errors.email} />
             <Field id="register-phone" label="Phone number" type="tel" autoComplete="tel" placeholder="+919876543210" value={form.phone} onChange={(event) => setValue('phone', event.target.value)} error={errors.phone} />
           </div>
-          <fieldset className="role-picker">
-            <legend className="field__label">Send verification code by</legend>
-            <div className="role-picker__grid role-picker__grid--two">
-              {['email', 'phone'].map((channel) => <button key={channel} type="button" className={`role-choice${form.channel === channel ? ' role-choice--selected' : ''}`} aria-pressed={form.channel === channel} onClick={() => setValue('channel', channel)}><span className="role-choice__icon"><Icon name={channel === 'email' ? 'mail' : 'phone'} size={17} /></span><strong>{channel === 'email' ? 'Email' : 'SMS'}</strong><small>{channel === 'email' ? 'Send a code to your email' : 'Send a code by text message'}</small></button>)}
-            </div>
-          </fieldset>
+          <p className="inline-notice">We’ll send your verification code by email. SMS verification is temporarily disabled; your phone number is kept as contact information.</p>
           <div className="form-grid form-grid--two">
             <div className="field">
               <label className="field__label" htmlFor="register-password">Password</label>

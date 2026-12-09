@@ -4,6 +4,17 @@ from twilio.rest import Client as TwilioClient
 
 from app.core.config import settings
 
+SMS_OTP_DISABLED_MESSAGE = "SMS verification is temporarily disabled. Use email verification instead."
+
+
+class SmsOtpDisabledError(RuntimeError):
+    pass
+
+
+def _ensure_sms_otp_enabled() -> None:
+    if not settings.sms_otp_enabled:
+        raise SmsOtpDisabledError(SMS_OTP_DISABLED_MESSAGE)
+
 
 def _secret_value(value: SecretStr | None, setting_name: str) -> str:
     if value is None or not value.get_secret_value().strip():
@@ -66,6 +77,7 @@ def send_invitation_email(recipient: str, clinic_name: str, role: str, invite_ur
 
 
 def _twilio_client() -> tuple[TwilioClient, str]:
+    _ensure_sms_otp_enabled()
     account_sid = (settings.twilio_account_sid or "").strip()
     service_sid = (settings.twilio_verify_service_sid or "").strip()
 
@@ -93,6 +105,7 @@ def _twilio_client() -> tuple[TwilioClient, str]:
 
 
 def send_sms_otp(phone_e164: str) -> None:
+    _ensure_sms_otp_enabled()
     client, service_sid = _twilio_client()
     client.verify.v2.services(service_sid).verifications.create(
         to=phone_e164,
@@ -101,6 +114,7 @@ def send_sms_otp(phone_e164: str) -> None:
 
 
 def verify_sms_otp(phone_e164: str, code: str) -> bool:
+    _ensure_sms_otp_enabled()
     client, service_sid = _twilio_client()
     result = client.verify.v2.services(service_sid).verification_checks.create(
         to=phone_e164,

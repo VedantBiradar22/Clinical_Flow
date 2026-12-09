@@ -159,6 +159,12 @@ def request_password_reset(
     payload: PasswordResetRequest,
     db: Session = Depends(get_db),
 ) -> PasswordResetMessage:
+    if payload.channel == "phone" and not settings.sms_otp_enabled:
+        raise HTTPException(
+            status_code=503,
+            detail="SMS password reset is temporarily disabled. Use a verified email address.",
+        )
+
     contact = _normalize_contact(payload.channel, payload.contact)
     set_auth_lookup(db, True)
     user = _find_user(db, payload.channel, contact)
@@ -223,6 +229,12 @@ def complete_password_reset(
     payload: PasswordResetComplete,
     db: Session = Depends(get_db),
 ) -> PasswordResetMessage:
+    if payload.channel == "phone" and not settings.sms_otp_enabled:
+        raise HTTPException(
+            status_code=503,
+            detail="SMS password reset is temporarily disabled. Use a verified email address.",
+        )
+
     contact = _normalize_contact(payload.channel, payload.contact)
     set_auth_lookup(db, True)
     user = _find_user(db, payload.channel, contact)

@@ -14,8 +14,8 @@ from sqlalchemy.orm import Session
 
 from app.api.v1.endpoints.auth import LoginResponse, UserResponse
 from app.core.contacts import normalize_phone_number
-from app.core.security import create_access_token
 from app.core.config import settings
+from app.core.security import create_access_token
 from app.db.session import get_db, set_auth_lookup, set_tenant_scope
 from app.models.audit_event import AuditEvent
 from app.models.otp_challenge import EmailOtpChallenge
@@ -116,6 +116,12 @@ def _find_user(db: Session, channel: str, contact: str) -> User | None:
 
 @router.post("/request", response_model=OtpMessage, status_code=202)
 def request_login_otp(payload: OtpRequest, db: Session = Depends(get_db)) -> OtpMessage:
+    if payload.channel == "phone" and not settings.sms_otp_enabled:
+        raise HTTPException(
+            status_code=503,
+            detail="SMS sign-in is temporarily disabled. Choose email or use password sign-in.",
+        )
+
     contact = _normalize_contact(payload.channel, payload.contact)
     set_auth_lookup(db, True)
     user = _find_user(db, payload.channel, contact)
@@ -169,6 +175,12 @@ def request_login_otp(payload: OtpRequest, db: Session = Depends(get_db)) -> Otp
 
 @router.post("/verify", response_model=LoginResponse)
 def verify_login_otp(payload: OtpVerifyRequest, db: Session = Depends(get_db)) -> LoginResponse:
+    if payload.channel == "phone" and not settings.sms_otp_enabled:
+        raise HTTPException(
+            status_code=503,
+            detail="SMS sign-in is temporarily disabled. Choose email or use password sign-in.",
+        )
+
     contact = _normalize_contact(payload.channel, payload.contact)
     set_auth_lookup(db, True)
     user = _find_user(db, payload.channel, contact)

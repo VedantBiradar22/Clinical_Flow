@@ -15,6 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.v1.endpoints.auth import LoginResponse, UserResponse
+from app.core.config import settings
 from app.core.contacts import normalize_phone_number
 from app.core.security import create_access_token, hash_password
 from app.db.session import get_db, set_auth_lookup, set_tenant_scope
@@ -97,9 +98,6 @@ def _pepper() -> bytes:
 
 
 def settings_otp_pepper() -> bytes:
-    # Import here to avoid duplicating environment configuration.
-    from app.core.config import settings
-
     value = settings.otp_pepper.get_secret_value()
     if len(value) < 32:
         raise RuntimeError("OTP_PEPPER must contain at least 32 characters.")
@@ -273,6 +271,12 @@ def register(
     payload: RegistrationRequest,
     db: Session = Depends(get_db),
 ) -> RegistrationMessage:
+    if payload.verification_channel == "phone" and not settings.sms_otp_enabled:
+        raise HTTPException(
+            status_code=503,
+            detail="SMS verification is temporarily disabled. Choose email verification to register.",
+        )
+
     if payload.role != "patient":
         raise HTTPException(
             status_code=403,
@@ -395,6 +399,12 @@ def resend_registration_code(
     payload: RegistrationContactRequest,
     db: Session = Depends(get_db),
 ) -> RegistrationMessage:
+    if payload.channel == "phone" and not settings.sms_otp_enabled:
+        raise HTTPException(
+            status_code=503,
+            detail="SMS verification is temporarily disabled. Use email verification instead.",
+        )
+
     clinic = db.scalar(
         select(Clinic).where(
             Clinic.slug == payload.clinic_slug,
@@ -437,6 +447,12 @@ def verify_registration(
     payload: RegistrationVerifyRequest,
     db: Session = Depends(get_db),
 ) -> LoginResponse:
+    if payload.channel == "phone" and not settings.sms_otp_enabled:
+        raise HTTPException(
+            status_code=503,
+            detail="SMS verification is temporarily disabled. Use email verification instead.",
+        )
+
     clinic = db.scalar(
         select(Clinic).where(
             Clinic.slug == payload.clinic_slug,

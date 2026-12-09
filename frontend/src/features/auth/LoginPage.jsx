@@ -30,7 +30,7 @@ function maskEmail(value) {
   )}@${domain}`;
 }
 
-function MethodSwitcher({ value, onChange, label }) {
+function MethodSwitcher({ value, onChange, label, phoneDisabled = false }) {
   return (
     <div className="auth-method-switch" role="group" aria-label={label}>
       <button
@@ -41,6 +41,7 @@ function MethodSwitcher({ value, onChange, label }) {
             : 'auth-method-switch__option'
         }
         aria-pressed={value === 'phone'}
+        disabled={phoneDisabled}
         onClick={() => onChange('phone')}
       >
         <Icon name="phone" size={16} />
@@ -171,9 +172,9 @@ export default function LoginPage() {
   const descriptions = {
     login:
       'Sign in to manage clinic appointments, live patient queues, and clinical note summaries.',
-    'login-otp': 'Enter the six-digit code sent to your verified email address or phone number.',
+    'login-otp': 'Enter the six-digit code sent to your verified email address.',
     request:
-      'Choose where to receive your password reset verification code.',
+      'Request a password reset code at your verified email address.',
     verify:
       'Enter the verification code to continue resetting your password.',
     reset: 'Choose a new password for your account.',
@@ -209,7 +210,7 @@ export default function LoginPage() {
   }
 
   function startRecovery() {
-    setRecoveryMethod(loginMethod);
+    setRecoveryMethod('email');
     setMode('request');
     setErrors({});
     setOtp('');
@@ -437,6 +438,7 @@ export default function LoginPage() {
               setLoginMethod(method);
               setErrors({});
             }}
+          phoneDisabled={loginAuthMode === 'otp'}
           />
 
           <IdentifierField
@@ -455,7 +457,7 @@ export default function LoginPage() {
 
           <div className="auth-method-switch" role="group" aria-label="Choose sign-in method">
             <button type="button" className={loginAuthMode === 'password' ? 'auth-method-switch__option is-active' : 'auth-method-switch__option'} aria-pressed={loginAuthMode === 'password'} onClick={() => { setLoginAuthMode('password'); setErrors({}); }}>Password</button>
-            <button type="button" className={loginAuthMode === 'otp' ? 'auth-method-switch__option is-active' : 'auth-method-switch__option'} aria-pressed={loginAuthMode === 'otp'} onClick={() => { setLoginAuthMode('otp'); setErrors({}); }}>One-time code</button>
+            <button type="button" className={loginAuthMode === 'otp' ? 'auth-method-switch__option is-active' : 'auth-method-switch__option'} aria-pressed={loginAuthMode === 'otp'} onClick={() => { setLoginAuthMode('otp'); setLoginMethod('email'); setErrors({}); }}>One-time code</button>
           </div>
 
           {loginAuthMode === 'password' ? <>
@@ -581,9 +583,11 @@ export default function LoginPage() {
 
           {mode === 'request' && (
             <form className="auth-form" onSubmit={handleSendCode} noValidate>
+              <p className="inline-notice">SMS password reset is temporarily disabled. Use your verified email address.</p>
               <MethodSwitcher
                 value={recoveryMethod}
                 label="Choose phone or email for password reset"
+                phoneDisabled
                 onChange={(method) => {
                   setRecoveryMethod(method);
                   setErrors({});
