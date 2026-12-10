@@ -94,8 +94,8 @@ class DemoSeedOptions:
     appointments_per_clinic: int = 24
 
     def validate(self) -> None:
-        if not 10 <= self.clinics <= 20:
-            raise ValueError("clinics must be between 10 and 20")
+        if not 10 <= self.clinics <= 50:
+            raise ValueError("clinics must be between 10 and 50")
         if not 10 <= self.patients_per_clinic <= 20:
             raise ValueError("patients_per_clinic must be between 10 and 20")
         if not 5 <= self.doctors_per_clinic <= 7:
