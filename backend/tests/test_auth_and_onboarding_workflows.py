@@ -285,11 +285,16 @@ def test_patient_email_registration_sends_otp_then_allows_verified_login(auth_wo
             ), db,
         )
         assert codes == [("noah@clinic.test", "852741")]
-        login_response = registration.verify_registration(
-            registration.RegistrationVerifyRequest(
-                channel="email", contact="noah@clinic.test", clinic_slug=clinic.slug, code="852741",
-            ), db,
-        )
+        with patch.object(registration, "set_tenant_scope", wraps=set_tenant_scope) as set_scope:
+            login_response = registration.verify_registration(
+                registration.RegistrationVerifyRequest(
+                    channel="email", contact="noah@clinic.test", clinic_slug=clinic.slug, code="852741",
+                ), db,
+            )
+
+        # Verification must set the tenant on the active PostgreSQL transaction,
+        # not only in SQLAlchemy's in-memory session info, before loading pending data.
+        assert (db, clinic.id) in [call.args[:2] for call in set_scope.call_args_list]
 
     assert login_response.user.role == UserRole.PATIENT.value
     assert login_response.user.email_verified is True

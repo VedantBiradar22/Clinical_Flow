@@ -461,7 +461,10 @@ def verify_registration(
     )
     if clinic is None:
         raise HTTPException(status_code=400, detail=INVALID_CODE_MESSAGE)
-    db.info["clinic_id"] = clinic.id
+    # The clinic lookup above may already have opened a PostgreSQL transaction.
+    # Set the tenant scope through the helper so it also applies the transaction-
+    # local app.clinic_id required by PostgreSQL row-level security.
+    set_tenant_scope(db, clinic.id)
     contact = _normalize_contact(payload.channel, payload.contact)
     now = int(time.time())
     pending = _find_pending(db, payload.channel, contact, now)
