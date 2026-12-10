@@ -77,6 +77,10 @@ def _raise_provider_error(provider: str, exc: Exception) -> None:
         raise ClinicalAIProviderError(
             f"{label}'s request limit was reached. Wait a little and retry."
         ) from None
+    if status_code in (502, 503, 504):
+        raise ClinicalAIProviderError(
+            f"{label} is temporarily unavailable. Please wait briefly and retry."
+        ) from None
     raise ClinicalAIProviderError(
         f"{label} could not generate the summary."
     ) from None

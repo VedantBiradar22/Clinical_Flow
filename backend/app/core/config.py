@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     # Local development defaults to SQLite.
     database_url: str = "sqlite:///./clinicflow.db"
 
+    # Trusted migration-only URL; never use this for the running API.
+    migration_database_url: SecretStr | None = None
+
     # Use the clinic's IANA timezone for appointment availability.
     # Set CLINIC_TIMEZONE in .env before using booking.
     clinic_timezone: str = "UTC"

@@ -1,3 +1,4 @@
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -9,6 +10,7 @@ from app.services.clinical_ai import (
     ClinicalAIConfigurationError,
     ClinicalAIInputError,
     ClinicalAIProviderError,
+    _raise_provider_error,
     generate_clinical_summary,
 )
 
@@ -82,6 +84,11 @@ def test_ai_requires_source_note_and_expected_sections():
                     examination_findings=None, assessment=None, treatment_plan=None,
                     follow_up_recommendations=None,
                 )
+
+
+def test_gemini_503_is_reported_as_temporarily_unavailable():
+    with pytest.raises(ClinicalAIProviderError, match="temporarily unavailable"):
+        _raise_provider_error("gemini", SimpleNamespace(status_code=503))
 
 
 @pytest.mark.parametrize(
