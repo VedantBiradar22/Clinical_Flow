@@ -34,10 +34,6 @@ packages = [
     "app.api.v1.endpoints",
     "app.core",
     "app.db",
-    "app.dependencies",
-    "app.middleware",
     "app.models",
-    "app.repositories",
-    "app.schemas",
     "app.services",
 ]
