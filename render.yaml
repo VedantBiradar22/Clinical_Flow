@@ -1,0 +1,39 @@
+services:
+  - type: web
+    name: clinicflow-api
+    runtime: python
+    plan: free
+    region: singapore
+    rootDir: backend
+    buildCommand: pip install . uvicorn
+    startCommand: python -m uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.4
+      - key: APP_ENV
+        value: production
+      - key: APP_NAME
+        value: ClinicFlow API
+      - key: CORS_ORIGINS
+        value: https://clinicflow-frontend.pages.dev
+      - key: FRONTEND_BASE_URL
+        value: https://clinicflow-frontend.pages.dev
+      - key: CLINIC_TIMEZONE
+        value: Asia/Kolkata
+      - key: CLINICAL_AI_ENABLED
+        value: "false"
+      - key: CLINICAL_AI_PROVIDER
+        value: gemini
+      - key: SMS_OTP_ENABLED
+        value: "false"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: OTP_PEPPER
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: BREVO_SENDER_EMAIL
+        sync: false
