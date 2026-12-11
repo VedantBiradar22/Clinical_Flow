@@ -9,5 +9,16 @@
       "binding": "HYPERDRIVE",
       "id": "f21c62861a394b508bf35fa66bfcd6c5"
     }
-  ]
+  ],
+  "python_modules": {
+    "exclude": [
+      "**/*.pyc",
+      "**/__pycache__/**",
+      "**/tests/**",
+      "**/test/**",
+      "**/testing/**",
+      "**/test_*.py",
+      "**/*_test.py"
+    ]
+  }
 }
