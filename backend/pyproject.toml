@@ -12,8 +12,6 @@ dependencies = [
     "pwdlib[argon2]==0.4.2",
     "PyJWT==2.15.1",
     "httpx==0.29.0",
-    "twilio==9.14.0",
-    "google-genai==3.8.0",
     "tzdata==2026.6",
 ]
 

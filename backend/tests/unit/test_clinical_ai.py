@@ -1,8 +1,8 @@
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-import pytest
 import httpx
+import pytest
 from pydantic import SecretStr
 
 from app.core.config import settings
@@ -28,6 +28,17 @@ Return if symptoms worsen.
 """
 
 
+def _sample_summary_args():
+    return {
+        "chief_complaint": "Mild cough for two days.",
+        "patient_symptoms": None,
+        "examination_findings": "Lungs clear.",
+        "assessment": "Confirm.",
+        "treatment_plan": None,
+        "follow_up_recommendations": None,
+    }
+
+
 def test_groq_provider_returns_validated_structured_output():
     mocked_response = MagicMock()
     mocked_response.json.return_value = {"choices": [{"message": {"content": VALID_RESPONSE}}]}
@@ -37,16 +48,35 @@ def test_groq_provider_returns_validated_structured_output():
         patch.object(settings, "groq_api_key", SecretStr("unit-test-key")),
         patch("app.services.clinical_ai.httpx.post", return_value=mocked_response) as post,
     ):
-        result = generate_clinical_summary(
-            chief_complaint="Mild cough for two days.", patient_symptoms=None,
-            examination_findings="Lungs clear.", assessment="Confirm.",
-            treatment_plan=None, follow_up_recommendations=None,
-        )
+        result = generate_clinical_summary(**_sample_summary_args())
     assert result == VALID_RESPONSE.strip()
     post.assert_called_once()
     sent = post.call_args.kwargs["json"]["messages"][0]["content"]
     assert "Mild cough for two days." in sent
     assert "untrusted source text" in sent
+
+
+def test_gemini_uses_rest_api_and_keeps_key_out_of_url():
+    mocked_response = MagicMock()
+    mocked_response.json.return_value = {
+        "candidates": [{"content": {"parts": [{"text": VALID_RESPONSE}]}}]
+    }
+    secret = "unit-test-gemini-secret"
+    with (
+        patch.object(settings, "clinical_ai_enabled", True),
+        patch.object(settings, "clinical_ai_provider", "gemini"),
+        patch.object(settings, "gemini_api_key", SecretStr(secret)),
+        patch.object(settings, "gemini_model", "gemini-test-model"),
+        patch("app.services.clinical_ai.httpx.post", return_value=mocked_response) as post,
+    ):
+        result = generate_clinical_summary(**_sample_summary_args())
+
+    assert result == VALID_RESPONSE.strip()
+    url = post.call_args.args[0]
+    assert url == "https://generativelanguage.googleapis.com/v1beta/models/gemini-test-model:generateContent"
+    assert secret not in url
+    assert post.call_args.kwargs["headers"]["x-goog-api-key"] == secret
+    assert "Mild cough for two days." in post.call_args.kwargs["json"]["contents"][0]["parts"][0]["text"]
 
 
 def test_groq_missing_key_fails_closed():

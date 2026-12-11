@@ -1,8 +1,8 @@
 import json
 import re
+from urllib.parse import quote
 
 import httpx
-from google import genai
 
 from app.core.config import settings
 
@@ -92,21 +92,36 @@ def _generate_gemini(prompt: str) -> str:
     if not api_key:
         raise ClinicalAIConfigurationError("GEMINI_API_KEY is not configured.")
 
-    client = None
+    model = quote(settings.gemini_model.strip(), safe="-._")
     try:
-        client = genai.Client(api_key=api_key)
-        response = client.models.generate_content(
-            model=settings.gemini_model,
-            contents=prompt,
+        response = httpx.post(
+            f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+            headers={
+                "x-goog-api-key": api_key,
+                "content-type": "application/json",
+            },
+            json={
+                "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+                "generationConfig": {"temperature": 0.1},
+            },
+            timeout=30.0,
         )
-        return (response.text or "").strip()
-    except ClinicalAIConfigurationError:
+        response.raise_for_status()
+        payload = response.json()
+        candidates = payload.get("candidates", [])
+        parts = candidates[0].get("content", {}).get("parts", []) if candidates else []
+        summary = "\n".join(
+            part["text"]
+            for part in parts
+            if isinstance(part, dict) and isinstance(part.get("text"), str)
+        ).strip()
+        if not summary:
+            raise ClinicalAIProviderError("Gemini returned no summary content.")
+        return summary
+    except (ClinicalAIConfigurationError, ClinicalAIProviderError):
         raise
     except Exception as exc:
         _raise_provider_error("gemini", exc)
-    finally:
-        if client is not None:
-            client.close()
 
 
 def _generate_groq(prompt: str) -> str:

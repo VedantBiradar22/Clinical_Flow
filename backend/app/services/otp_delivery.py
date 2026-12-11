@@ -1,6 +1,6 @@
 import httpx
 from pydantic import SecretStr
-from twilio.rest import Client as TwilioClient
+from urllib.parse import quote
 
 from app.core.config import settings
 
@@ -76,11 +76,10 @@ def send_invitation_email(recipient: str, clinic_name: str, role: str, invite_ur
     response.raise_for_status()
 
 
-def _twilio_client() -> tuple[TwilioClient, str]:
+def _twilio_request_auth() -> tuple[tuple[str, str], str]:
     _ensure_sms_otp_enabled()
     account_sid = (settings.twilio_account_sid or "").strip()
     service_sid = (settings.twilio_verify_service_sid or "").strip()
-
     if not account_sid or not service_sid:
         raise RuntimeError("Twilio Verify settings are not fully configured.")
 
@@ -89,35 +88,34 @@ def _twilio_client() -> tuple[TwilioClient, str]:
     if api_key_sid or api_key_secret is not None:
         if not api_key_sid or api_key_secret is None or not api_key_secret.get_secret_value().strip():
             raise RuntimeError("Set both TWILIO_API_KEY_SID and TWILIO_API_KEY_SECRET.")
-        client = TwilioClient(
-            api_key_sid,
-            api_key_secret.get_secret_value(),
-            account_sid=account_sid,
-        )
-        return client, service_sid
+        return (api_key_sid, api_key_secret.get_secret_value()), service_sid
 
     auth_token = _secret_value(settings.twilio_auth_token, "TWILIO_AUTH_TOKEN")
     if auth_token.strip() == service_sid:
         raise RuntimeError(
             "TWILIO_AUTH_TOKEN contains the Verify Service SID. Configure a rotated Twilio API key or the actual Auth Token."
         )
-    return TwilioClient(account_sid, auth_token), service_sid
+    return (account_sid, auth_token), service_sid
 
 
 def send_sms_otp(phone_e164: str) -> None:
-    _ensure_sms_otp_enabled()
-    client, service_sid = _twilio_client()
-    client.verify.v2.services(service_sid).verifications.create(
-        to=phone_e164,
-        channel="sms",
+    auth, service_sid = _twilio_request_auth()
+    response = httpx.post(
+        f"https://verify.twilio.com/v2/Services/{quote(service_sid, safe='')}/Verifications",
+        data={"To": phone_e164, "Channel": "sms"},
+        auth=auth,
+        timeout=15.0,
     )
+    response.raise_for_status()
 
 
 def verify_sms_otp(phone_e164: str, code: str) -> bool:
-    _ensure_sms_otp_enabled()
-    client, service_sid = _twilio_client()
-    result = client.verify.v2.services(service_sid).verification_checks.create(
-        to=phone_e164,
-        code=code,
+    auth, service_sid = _twilio_request_auth()
+    response = httpx.post(
+        f"https://verify.twilio.com/v2/Services/{quote(service_sid, safe='')}/VerificationCheck",
+        data={"To": phone_e164, "Code": code},
+        auth=auth,
+        timeout=15.0,
     )
-    return result.status == "approved"
+    response.raise_for_status()
+    return response.json().get("status") == "approved"
