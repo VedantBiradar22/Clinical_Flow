@@ -26,7 +26,18 @@ dev = [
 requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
-[tool.setuptools.packages.find]
-where = ["."]
-include = ["app", "app.*"]
-exclude = ["alembic", "alembic.*", "tests", "tests.*"]
+[tool.setuptools]
+packages = [
+    "app",
+    "app.api",
+    "app.api.v1",
+    "app.api.v1.endpoints",
+    "app.core",
+    "app.db",
+    "app.dependencies",
+    "app.middleware",
+    "app.models",
+    "app.repositories",
+    "app.schemas",
+    "app.services",
+]
