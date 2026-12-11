@@ -25,13 +25,9 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = [
-    "app",
-    "app.api",
-    "app.api.v1",
-    "app.api.v1.endpoints",
-    "app.core",
-    "app.db",
-    "app.models",
-    "app.services",
-]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["app*"]
+namespaces = true
