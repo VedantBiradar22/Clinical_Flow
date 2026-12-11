@@ -1,0 +1,13 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "clinical-flow",
+  "main": "cloudflare_worker.py",
+  "compatibility_date": "2026-12-11",
+  "compatibility_flags": ["python_workers"],
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "f21c62861a394b508bf35fa66bfcd6c5"
+    }
+  ]
+}
