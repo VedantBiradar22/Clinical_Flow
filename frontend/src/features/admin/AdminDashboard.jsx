@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import DashboardLayout from '../../components/layout/DashboardLayout.jsx';
 import Badge from '../../components/ui/Badge.jsx';
 import Button from '../../components/ui/Button.jsx';
@@ -11,7 +11,7 @@ import PageHeader from '../../components/ui/PageHeader.jsx';
 import StatCard from '../../components/ui/StatCard.jsx';
 import StatusBadge from '../../components/ui/StatusBadge.jsx';
 import { appointments } from '../../data/demoData.js';
-import { getAccessToken, getAuthUser } from '../../lib/apiClient.js';
+import { apiRequest, getAccessToken, getAuthUser } from '../../lib/apiClient.js';
 import { getSavedDemoRole } from '../../app/demoNavigation.js';
 
 const doctors = [
@@ -76,6 +76,26 @@ export default function AdminDashboard() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [modal, setModal] = useState('');
   const [notice, setNotice] = useState('');
+  const [liveData, setLiveData] = useState(null);
+  const [liveLoading, setLiveLoading] = useState(!demoMode);
+  const [liveError, setLiveError] = useState('');
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  useEffect(() => {
+    if (demoMode || !getAccessToken()) return undefined;
+    const controller = new AbortController();
+    setLiveLoading(true);
+    setLiveError('');
+    apiRequest('/clinic/dashboard', { signal: controller.signal })
+      .then(setLiveData)
+      .catch((loadError) => {
+        if (loadError.name !== 'AbortError') setLiveError(loadError.message || 'Clinic analytics could not be loaded.');
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLiveLoading(false);
+      });
+    return () => controller.abort();
+  }, [demoMode, refreshKey]);
 
   const trendValues = appointmentTrends[week];
   const weeklyTotal = trendValues.reduce((total, value) => total + value, 0);
@@ -117,11 +137,20 @@ export default function AdminDashboard() {
   if (currentRole !== 'admin') return <main className="access-denied"><h1>Administrator access required</h1><p>Clinic-wide metrics and staff administration are restricted to clinic administrators.</p><Button href={`?screen=${currentRole === 'patient' ? 'patient-dashboard' : currentRole === 'doctor' ? 'doctor-dashboard' : 'receptionist-dashboard'}`}>Return to dashboard</Button></main>;
 
   if (!demoMode) {
+    const counts = liveData?.counts || {};
+    const todayRows = (liveData?.appointments || []).map((item) => ({
+      id: item.id,
+      cells: [<strong key={`${item.id}-patient`}>{item.patient_name}</strong>, item.doctor_name, new Date(item.appointment_time).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }), <StatusBadge key={`${item.id}-status`} status={item.status.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase())} />],
+    }));
     return <DashboardLayout role="admin" active="admin-dashboard" userName={authUser?.full_name || 'Clinic Admin'} subtitle="Clinic Admin" searchPlaceholder="Search your clinic's staff or appointments...">
-      <PageHeader title="Administrator Dashboard" description="Clinic operations, staffing capacity, and appointment analytics." />
-      <p className="inline-notice" role="status">Dashboard metrics are not populated with shared sample data for authenticated accounts. Clinic-scoped reporting and admin actions will be connected during database integration.</p>
-      <div className="stat-grid"><StatCard label="Total Patients" value="—" detail="Waiting for clinic data" icon="users" /><StatCard label="Total Doctors" value="—" detail="Waiting for clinic data" icon="stethoscope" tone="blue" /><StatCard label="Total Staff" value="—" detail="Waiting for clinic data" icon="user" tone="slate" /><StatCard label="Total Appointments" value="—" detail="Waiting for clinic data" icon="calendar" tone="green" /></div>
-      <Card className="panel empty-state"><strong>Clinic analytics will appear here</strong>Staff, appointment, report, and audit data will be scoped to this administrator’s clinic on the server.</Card>
+      <PageHeader title="Clinic Analytics" description={`${liveData?.clinic?.name || 'Your clinic'} · Live clinic-scoped counts for today.`} action={<Button variant="secondary" onClick={() => setRefreshKey((key) => key + 1)} disabled={liveLoading}><Icon name="history" size={16} />{liveLoading ? 'Refreshing…' : 'Refresh'}</Button>} />
+      {liveError && <div className="form-alert form-alert--error" role="alert">{liveError} <button className="text-button" type="button" onClick={() => setRefreshKey((key) => key + 1)}>Try again</button></div>}
+      <div className="stat-grid" id="reports"><StatCard label="Patients" value={liveLoading ? '…' : counts.patients ?? 0} detail="Registered with this clinic" icon="users" /><StatCard label="Doctors" value={liveLoading ? '…' : counts.doctors ?? 0} detail="Active clinician profiles" icon="stethoscope" tone="blue" /><StatCard label="Active Staff" value={liveLoading ? '…' : counts.active_staff ?? 0} detail="Clinic accounts" icon="user" tone="slate" /><StatCard label="Appointments Today" value={liveLoading ? '…' : counts.appointments_today ?? 0} detail="Clinic local date" icon="calendar" tone="green" /></div>
+      <div className="clinic-dashboard-grid">
+        <Card className="panel clinic-list-panel"><div className="panel__heading"><div><h2>Today’s Appointments</h2><p>Clinic appointment schedule</p></div><a className="table-link" href="?screen=appointment-management">View appointment history</a></div>{liveLoading ? <div className="empty-state" role="status">Loading clinic appointments…</div> : todayRows.length ? <DataTable caption="Today's clinic appointments" columns={['Patient', 'Doctor', 'Time', 'Status']} rows={todayRows} /> : <div className="empty-state"><strong>No appointments today</strong>New bookings will appear here.</div>}</Card>
+        <Card className="panel clinic-list-panel"><div className="panel__heading"><div><h2>Current Queue</h2><p>Patients checked in, waiting, or in consultation</p></div><Badge tone="warning">{liveData?.waiting_queue?.length || 0} in queue</Badge></div>{liveLoading ? <div className="empty-state" role="status">Loading queue…</div> : liveData?.waiting_queue?.length ? <div className="clinic-item-list">{liveData.waiting_queue.map((item) => <article className="clinic-list-row" key={`${item.queue_number}-${item.patient_name}`}><div><strong>#{item.queue_number ?? '—'} · {item.patient_name}</strong><small>{item.doctor_name} · {new Date(item.appointment_time).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}</small></div><StatusBadge status={item.status.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase())} /></article>)}</div> : <div className="empty-state">The clinic queue is clear.</div>}</Card>
+      </div>
+      <Card className="panel clinic-quick-links"><h2>Clinic administration</h2><a href="?screen=clinic-dashboard"><Icon name="menuGrid" size={17}/>Operational overview</a><a href="?screen=doctor-directory"><Icon name="stethoscope" size={17}/>Doctor directory</a><a href="?screen=staff-roles"><Icon name="users" size={17}/>Staff and invitations</a><a href="?screen=audit-logs"><Icon name="history" size={17}/>Audit history</a></Card>
     </DashboardLayout>;
   }
 

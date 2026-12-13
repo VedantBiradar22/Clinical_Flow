@@ -26,6 +26,7 @@ class QueueItemResponse(BaseModel):
     patient_name: str
     doctor_profile_id: UUID
     doctor_name: str
+    specialization: str
     appointment_at_utc: datetime
     checked_in_at_utc: datetime | None
     status: AppointmentStatus
@@ -178,6 +179,7 @@ def list_queue(
                 patient_name=patient.full_name,
                 doctor_profile_id=profile.id,
                 doctor_name=doctor.full_name,
+                specialization=appointment.specialization,
                 appointment_at_utc=_as_utc(appointment.appointment_at_utc),
                 checked_in_at_utc=checked_in,
                 status=appointment.status,

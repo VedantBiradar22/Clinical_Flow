@@ -8,7 +8,7 @@ from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.api.v1.endpoints import clinical_notes
+from app.api.v1.endpoints import admin_patients, clinical_notes, patient_dashboard, patient_records
 from app.db.base import Base
 from app.db.session import set_tenant_scope
 from app.models import Appointment, Clinic, ClinicalNote, DoctorProfile, User, UserRole
@@ -146,11 +146,18 @@ def test_ai_draft_edit_approval_and_later_note_change(note_workspace):
     assert approved.approved_by_user_id == doctor.id
     assert approved.approved_at is not None
 
+    patient_view = patient_records.get_my_patient_record(db, note_workspace["patient"])
+    assert patient_view.visit_history[0].appointment_id == note_workspace["appointment"].id
+    assert patient_view.visit_history[0].clinical_note.ai_summary == approved.ai_summary
+
     saved = clinical_notes.save_clinical_note(appointment_id, note_payload(), db, doctor)
     assert saved.status == ClinicalNoteStatus.DRAFT
     assert saved.ai_summary is None
     assert saved.approved_by_user_id is None
     assert saved.approved_at is None
+
+    patient_view = patient_records.get_my_patient_record(db, note_workspace["patient"])
+    assert patient_view.visit_history[0].clinical_note is None
 
 
 def test_provider_failure_preserves_clinician_note_as_unapproved_draft(note_workspace):
@@ -241,6 +248,16 @@ def test_patient_can_book_only_an_available_future_slot(note_workspace):
     result = appointments.book_appointment(payload, db, patient)
     assert result.status == AppointmentStatus.CONFIRMED
     assert result.doctor_profile_id == doctor_profile.id
+
+    dashboard = patient_dashboard.get_patient_dashboard(db, patient)
+    my_appointments = appointments.list_my_appointments(db, patient)
+    patient_history = patient_records.get_my_patient_record(db, patient)
+    assert dashboard.stats.upcoming_appointments == 2
+    assert dashboard.next_appointment.id == note_workspace["appointment"].id
+    assert any(item.id == result.id for item in dashboard.recent_appointments)
+    assert any(item.id == result.id for item in my_appointments)
+    assert any(item.appointment_id == result.id for item in patient_history.visit_history)
+
     with pytest.raises(HTTPException) as duplicate:
         appointments.book_appointment(payload, db, patient)
     assert duplicate.value.status_code == 409
@@ -323,5 +340,33 @@ def test_patient_cannot_access_staff_queue(note_workspace):
         queue.list_queue(
             None, None, None, None,
             note_workspace["db"], note_workspace["patient"],
+        )
+    assert raised.value.status_code == 403
+
+
+def test_patient_directory_is_clinic_scoped_and_staff_only(note_workspace):
+    db = note_workspace["db"]
+    clinic = note_workspace["clinic"]
+    admin = User(
+        id=uuid4(), clinic_id=clinic.id, full_name="Alex Clinic Admin",
+        email=f"admin-{uuid4().hex[:8]}@north.test", phone_number=f"+9198{uuid4().hex[:10]}",
+        hashed_password="test-hash", role=UserRole.ADMIN,
+        is_active=True, email_verified=True, phone_verified=True,
+    )
+    db.add(admin)
+    db.commit()
+    set_tenant_scope(db, clinic.id, actor_user_id=admin.id)
+
+    page = admin_patients.list_clinic_patients(
+        search=None, is_active=None, limit=50, offset=0, db=db, current_user=admin,
+    )
+    assert page.total == 1
+    assert [item.id for item in page.items] == [note_workspace["patient"].id]
+    assert not page.has_more
+
+    with pytest.raises(HTTPException) as raised:
+        admin_patients.list_clinic_patients(
+            search=None, is_active=None, limit=50, offset=0,
+            db=db, current_user=note_workspace["doctor"],
         )
     assert raised.value.status_code == 403

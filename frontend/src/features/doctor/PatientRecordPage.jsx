@@ -1,216 +1,97 @@
+import { useEffect, useState } from 'react';
 import DashboardLayout from '../../components/layout/DashboardLayout.jsx';
 import Button from '../../components/ui/Button.jsx';
 import Card from '../../components/ui/Card.jsx';
-import Icon from '../../components/ui/Icon.jsx';
+import PageHeader from '../../components/ui/PageHeader.jsx';
 import StatusBadge from '../../components/ui/StatusBadge.jsx';
-import { getAccessToken, getAuthUser } from '../../lib/apiClient.js';
+import { apiRequest, getAccessToken, getAuthUser } from '../../lib/apiClient.js';
 import { getSavedDemoRole } from '../../app/demoNavigation.js';
 
-const recordPatient = {
-  name: 'Elena Rostova',
-  id: 'CF-2841',
-  age: 42,
-  gender: 'Female',
-  phone: '(555) 419-8230',
-  allergy: 'Sulfa drugs',
-};
-
-const visits = [
-  {
-    date: 'Nov 18, 2026',
-    title: 'Cardiology Follow-up',
-    doctor: 'Dr. Ananya Rao, MD',
-    note: 'Patient reports improved morning blood pressure readings (average 128/82 mmHg) with no dizziness or ankle swelling. Continued Lisinopril 10mg daily.',
-    summary: 'Controlled essential hypertension on Lisinopril 10mg; asymptomatic. Plan: maintain current dosage and recheck metabolic panel in 3 months.',
-  },
-  {
-    date: 'Sep 4, 2026',
-    title: 'General Medicine',
-    doctor: 'Dr. Vikram Sharma, MD',
-    note: 'Presented with mild tension headaches over 5 days after work travel. Neurological exam normal; advised hydration and ergonomics review.',
-    summary: 'Episodic tension-type headache without red-flag neurological signs. Plan: conservative hydration, posture breaks, as-needed ibuprofen.',
-  },
-  {
-    date: 'Jun 12, 2026',
-    title: 'Annual Physical',
-    doctor: 'Dr. Maya Patel, MD',
-    note: 'Wellness exam completed. Fasting lipid panel and A1C were within normal limits. Recommended routine aerobic exercise.',
-    summary: 'Routine annual exam unremarkable; labs normal (A1C 5.3%). Preventive care is up to date.',
-  },
+const demoVisits = [
+  { date: 'Nov 18, 2026', title: 'Cardiology Follow-up', doctor: 'Dr. Ananya Rao, MD', note: 'Reports improved blood pressure readings with no dizziness or ankle swelling.', summary: 'Continue the clinician-reviewed care plan and repeat the recommended follow-up.' },
+  { date: 'Sep 4, 2026', title: 'General Medicine', doctor: 'Dr. Vikram Sharma, MD', note: 'Presented with mild tension headaches after work travel.', summary: 'Hydration and ergonomic adjustments were discussed.' },
 ];
+
+function formatDate(value) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? 'Date unavailable' : new Intl.DateTimeFormat('en-IN', { dateStyle: 'long', timeStyle: 'short' }).format(date);
+}
+
+function displayStatus(value = '') {
+  return value.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function NoteField({ label, value }) {
+  return value ? <div><strong>{label}</strong><p>{value}</p></div> : null;
+}
 
 export default function PatientRecordPage() {
   const authUser = getAuthUser();
   const role = authUser?.role || getSavedDemoRole();
   const demoMode = import.meta.env.DEV && !getAccessToken();
+  const patientId = new URLSearchParams(window.location.search).get('patientId');
+  const [record, setRecord] = useState(null);
+  const [loading, setLoading] = useState(Boolean(patientId) && !demoMode);
+  const [error, setError] = useState('');
+  const [retryKey, setRetryKey] = useState(0);
 
-  if (role !== 'doctor') {
-    return <main className="access-denied"><h1>Doctor access required</h1><p>Clinical patient records are available only to authorized care team members.</p><Button href={`?screen=${role === 'patient' ? 'patient-dashboard' : role === 'admin' ? 'admin-dashboard' : 'receptionist-dashboard'}`}>Return to dashboard</Button></main>;
-  }
+  useEffect(() => {
+    if (demoMode || !getAccessToken() || !patientId) return undefined;
+    const controller = new AbortController();
+    setLoading(true);
+    setError('');
+    apiRequest(`/patients/${encodeURIComponent(patientId)}/record`, { signal: controller.signal })
+      .then(setRecord)
+      .catch((loadError) => {
+        if (loadError.name !== 'AbortError') setError(loadError.message || 'We could not load this patient record.');
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [demoMode, patientId, retryKey]);
+
+  if (role !== 'doctor') return <main className="access-denied"><h1>Doctor access required</h1><p>Clinical patient records are available only to authorized care team members.</p><Button href={`?screen=${role === 'patient' ? 'patient-dashboard' : role === 'admin' ? 'admin-dashboard' : 'receptionist-dashboard'}`}>Return to dashboard</Button></main>;
 
   if (!demoMode) {
-    return <DashboardLayout role="doctor" active="patient-record" userName={authUser?.full_name || 'Doctor'} subtitle="Patient Records"><section className="card panel"><h1>Patient record</h1><p className="field__hint">The authenticated patient record will load from the clinic-scoped API after database integration. Shared sample records are hidden for signed-in staff.</p></section></DashboardLayout>;
-  }
-
-  return (
-    <DashboardLayout
-      role="doctor"
-      active="patient-record"
-      userName={authUser?.full_name || 'Dr. Vikram Sharma'}
-      subtitle="General Medicine"
-    >
-      <header className="patient-record-head">
-        <div className="patient-record-identity">
-          <span className="avatar avatar--record">ER</span>
-
-          <div>
-            <h1>{recordPatient.name}</h1>
-            <span className="badge badge--neutral">
-              Patient ID: #{recordPatient.id}
-            </span>
-
-            <div className="patient-record-meta">
-              <span>Age: {recordPatient.age}</span>
-              <span>Gender: {recordPatient.gender}</span>
-              <span>
-                <Icon name="phone" size={15} />
-                {recordPatient.phone}
-              </span>
-            </div>
-
-            <p className="allergy-warning">Allergy: {recordPatient.allergy}</p>
-          </div>
-        </div>
-
-        <div className="patient-record-actions">
-          <Button href="?screen=clinical-notes">Start New Consultation</Button>
-          <Button
-            href="?screen=clinical-notes"
-            variant="secondary"
-            icon={<Icon name="note" size={15} />}
-          >
-            Add Clinical Note
-          </Button>
-          <a href="#history">View Appointment History</a>
-        </div>
-      </header>
-
-      <div className="content-grid patient-record-grid">
+    const patient = record?.patient;
+    const visits = record?.visit_history || [];
+    return <DashboardLayout role="doctor" active="patient-record" userName={authUser?.full_name || 'Doctor'} subtitle="Patient Records" contextLink="?screen=doctor-dashboard" contextLabel="Back to Queue">
+      <PageHeader title={patient?.full_name || 'Patient record'} description={patient ? `${patient.email} · ${patient.phone_number}` : 'Open a patient record from your assigned appointment queue.'} action={<Button href="?screen=doctor-dashboard#appointments" variant="secondary">Return to Queue</Button>} />
+      {!patientId && <Card className="panel empty-state"><strong>Select a patient from your queue</strong>Use “Open patient record” beside a patient in today’s doctor queue. Patient records are limited to patients assigned to your care.</Card>}
+      {error && <div className="form-alert form-alert--error" role="alert">{error} <button className="text-button" type="button" onClick={() => setRetryKey((key) => key + 1)}>Try again</button></div>}
+      {loading && <Card className="panel clinic-loading" role="status">Loading the clinic-scoped patient record…</Card>}
+      {!loading && patient && <div className="content-grid patient-record-grid">
         <div className="section-stack">
           <Card className="panel history-panel" id="history">
-            <div className="panel__heading">
-              <h2>Medical History Timeline</h2>
-              <span className="muted">{visits.length} recorded visits</span>
-            </div>
-
-            <div className="visit-timeline">
-              {visits.map((visit) => (
-                <article className="visit-item" key={visit.date}>
-                  <span className="visit-item__dot" />
-
-                  <div className="visit-item__heading">
-                    <h3>{visit.date} · {visit.title}</h3>
-                    <span>{visit.doctor}</span>
-                  </div>
-
-                  <p>
-                    <strong>Clinical Note:</strong> {visit.note}
-                  </p>
-
-                  <div className="ai-summary-card">
-                    <span>
-                      <Icon name="sparkle" size={15} />
-                      AI Summary · Historical sample
-                    </span>
-                    <p>{visit.summary}</p>
-                  </div>
-                </article>
-              ))}
-            </div>
-          </Card>
-
-          <Card className="table-panel">
-            <div className="table-panel__head">
-              <h2>Previous Appointment History</h2>
-            </div>
-
-            <div className="table-wrap">
-              <table className="data-table">
-                <caption className="sr-only">Previous appointment history</caption>
-                <thead>
-                  <tr>
-                    <th>Date</th>
-                    <th>Doctor</th>
-                    <th>Reason</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {visits.map((visit) => (
-                    <tr key={visit.date}>
-                      <td>{visit.date}</td>
-                      <td>{visit.doctor.replace(', MD', '')}</td>
-                      <td>{visit.title}</td>
-                      <td><StatusBadge status="Completed" /></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <div className="panel__heading"><div><h2>Medical History Timeline</h2><p>Visit details and notes available to this care team.</p></div><span className="muted">{visits.length} recorded visit{visits.length === 1 ? '' : 's'}</span></div>
+            {visits.length ? <div className="visit-timeline">{visits.map((visit) => <article className="visit-item" key={visit.appointment_id}>
+              <span className="visit-item__dot" />
+              <div className="visit-item__heading"><h3>{formatDate(visit.appointment_at_utc)} · {visit.specialization}</h3><span>{visit.doctor_name} · {visit.reference_code}</span></div>
+              <p><StatusBadge status={displayStatus(visit.status)} /></p>
+              {visit.reason && <p><strong>Reason for visit:</strong> {visit.reason}</p>}
+              {visit.clinical_note ? <div className="ai-summary-card"><span>Clinical note · {displayStatus(visit.clinical_note.status)}</span>
+                <NoteField label="Chief complaint" value={visit.clinical_note.chief_complaint} />
+                <NoteField label="Symptoms" value={visit.clinical_note.patient_symptoms} />
+                <NoteField label="Examination" value={visit.clinical_note.examination_findings} />
+                <NoteField label="Assessment" value={visit.clinical_note.assessment} />
+                <NoteField label="Treatment plan" value={visit.clinical_note.treatment_plan} />
+                <NoteField label="Follow-up" value={visit.clinical_note.follow_up_recommendations} />
+                {visit.clinical_note.ai_summary && <NoteField label="AI draft / summary" value={visit.clinical_note.ai_summary} />}
+              </div> : <p className="field__hint">No clinical note has been recorded for this visit.</p>}
+            </article>)}</div> : <div className="empty-state"><strong>No visits recorded</strong>Appointments assigned to this patient will appear here.</div>}
           </Card>
         </div>
-
         <aside className="section-stack">
-          <Card className="panel current-appointment-card">
-            <div className="panel__heading">
-              <h2>Current Appointment</h2>
-              <StatusBadge status="Checked In" />
-            </div>
-
-            <h3>BP Medication Review</h3>
-            <p>Today, Dec 6, 2026 · 11:00 AM</p>
-
-            <div className="current-appointment-card__details">
-              <div>
-                <small>Queue Ticket</small>
-                <strong>#Q-104</strong>
-              </div>
-              <div>
-                <small>Exam Room</small>
-                <strong>Room 4</strong>
-              </div>
-            </div>
-          </Card>
-
-          <Card className="panel vitals-card">
-            <h2>Today's Vitals &amp; Medications</h2>
-
-            <div className="vitals-grid">
-              <div>
-                <small>Blood Pressure</small>
-                <strong>132/84</strong>
-              </div>
-              <div>
-                <small>Heart Rate</small>
-                <strong>74 bpm</strong>
-              </div>
-            </div>
-
-            <div className="medication-row">
-              <small>Active Medications</small>
-              <strong>Lisinopril 10mg · Once daily</strong>
-            </div>
-          </Card>
-
-          <Card className="panel patient-contact">
-            <h2>Patient Contact</h2>
-            <p>{recordPatient.phone}</p>
-            <span className="badge badge--warning">
-              Allergy alert · {recordPatient.allergy}
-            </span>
-          </Card>
+          {record.current_appointment && <Card className="panel current-appointment-card"><div className="panel__heading"><h2>Current Appointment</h2><StatusBadge status={displayStatus(record.current_appointment.status)} /></div><h3>{record.current_appointment.specialization}</h3><p>{formatDate(record.current_appointment.appointment_at_utc)}</p><p>{record.current_appointment.reference_code}</p>{record.current_appointment.reason && <p>{record.current_appointment.reason}</p>}<Button href={`?screen=clinical-notes&appointmentId=${encodeURIComponent(record.current_appointment.appointment_id)}`}>Open Clinical Note</Button></Card>}
+          <Card className="panel patient-contact"><h2>Patient Contact</h2><p>{patient.email}</p><p>{patient.phone_number}</p><span className="field__hint">Contact information is shown only to the treating care team.</span></Card>
         </aside>
-      </div>
-    </DashboardLayout>
-  );
+      </div>}
+    </DashboardLayout>;
+  }
+
+  return <DashboardLayout role="doctor" active="patient-record" userName={authUser?.full_name || 'Dr. Vikram Sharma'} subtitle="General Medicine">
+    <PageHeader title="Patient record · Sample" description="Fictional preview patient record. Sign in and open a record from your assigned queue for clinic data." />
+    <div className="section-stack">{demoVisits.map((visit) => <Card className="panel" key={visit.date}><span className="eyebrow">{visit.date}</span><h2>{visit.title}</h2><p>{visit.doctor}</p><p>{visit.note}</p><div className="ai-summary-card"><span>Sample clinician summary</span><p>{visit.summary}</p></div></Card>)}</div>
+  </DashboardLayout>;
 }

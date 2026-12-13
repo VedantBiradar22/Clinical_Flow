@@ -236,6 +236,7 @@ export default function DoctorDashboard() {
                       <span className="table-name">
                         <strong>{row.patient_name}</strong>
                         <small>{row.reference_code}</small>
+                        <a className="table-link" href={`?screen=patient-record&patientId=${encodeURIComponent(row.patient_id)}`}>Open patient record</a>
                       </span>
                     </td>
                     <td>{displayTime(row.appointment_at_utc)}</td>

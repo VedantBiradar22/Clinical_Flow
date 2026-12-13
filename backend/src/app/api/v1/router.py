@@ -28,6 +28,7 @@ from app.api.v1.endpoints.patient_records import router as patient_records_route
 from app.api.v1.endpoints.clinical_notes import router as clinical_notes_router
 from app.api.v1.endpoints.admin_audit import router as admin_audit_router
 from app.api.v1.endpoints.admin_appointments import router as admin_appointments_router
+from app.api.v1.endpoints.admin_patients import router as admin_patients_router
 from app.api.v1.endpoints.platform import router as platform_router
 from app.api.v1.endpoints.invitations import router as invitations_router
 from app.api.v1.endpoints.clinic_admin import router as clinic_admin_router
@@ -44,6 +45,7 @@ api_router.include_router(admin_doctors_router)
 api_router.include_router(admin_receptionists_router)
 api_router.include_router(admin_audit_router)
 api_router.include_router(admin_appointments_router)
+api_router.include_router(admin_patients_router)
 api_router.include_router(platform_router)
 api_router.include_router(invitations_router)
 api_router.include_router(clinic_admin_router)

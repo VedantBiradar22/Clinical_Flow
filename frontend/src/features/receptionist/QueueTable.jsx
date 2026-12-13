@@ -2,9 +2,8 @@ import StatusBadge from '../../components/ui/StatusBadge.jsx';
 import Button from '../../components/ui/Button.jsx';
 
 function actionLabel(status) {
-  if (status === 'Booked') return 'Check In';
-  if (status === 'Checked In' || status === 'Waiting') return 'Start Consultation';
-  if (status === 'In Consultation') return 'Mark Completed';
+  if (status === 'Booked' || status === 'Confirmed') return 'Check In';
+  if (status === 'Checked In') return 'Mark Waiting';
   return null;
 }
 

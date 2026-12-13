@@ -7,7 +7,7 @@ const navigation = {
   patient: [
     ['Overview', 'patient-dashboard', 'menuGrid'],
     ['Book Appointment', 'booking', 'calendar'],
-    ['My Appointments', 'patient-dashboard#appointments', 'clipboard', '2'],
+    ['My Appointments', 'patient-dashboard#appointments', 'clipboard'],
     ['Medical History', 'patient-medical-history', 'note'],
     ['My Profile', 'patient-dashboard#profile', 'user'],
     ['Settings', 'profile-settings', 'settings'],
@@ -23,7 +23,7 @@ const navigation = {
   receptionist: [
     ['Dashboard', 'receptionist-dashboard', 'menuGrid'],
     ["Today's Appointments", 'receptionist-dashboard#appointments', 'calendar'],
-    ['Patient Queue', 'queue', 'users', '8'],
+    ['Patient Queue', 'queue', 'users'],
     ['Patients', 'patient-directory', 'user'],
     ['Doctors', 'doctor-directory', 'stethoscope'],
     ['Appointment History', 'appointment-management', 'history'],
@@ -32,14 +32,14 @@ const navigation = {
   doctor: [
     ['Overview', 'doctor-dashboard', 'menuGrid'],
     ["Today's Appointments", 'doctor-dashboard#appointments', 'calendar'],
-    ['Patient Queue', 'doctor-dashboard#appointments', 'users', '5'],
+    ['Patient Queue', 'doctor-dashboard#appointments', 'users'],
     ['Patient Records', 'patient-record', 'clipboard'],
     ['Clinical Notes', 'clinical-notes', 'sparkle'],
     ['Settings', 'profile-settings', 'settings'],
   ],
   admin: [
     ['Clinic Overview', 'clinic-dashboard', 'menuGrid'],
-    ['Doctors', 'doctor-directory', 'stethoscope', '18'],
+    ['Doctors', 'doctor-directory', 'stethoscope'],
     ['Receptionists', 'receptionist-directory', 'user'],
     ['Patients', 'patient-directory', 'users'],
     ['Staff & Roles', 'staff-roles', 'user'],
@@ -55,7 +55,7 @@ const route = (target) => {
   return `?screen=${screen}${section ? `#${section}` : ''}`;
 };
 
-export default function DashboardLayout({ role, active, userName, subtitle, searchPlaceholder, contextLink, contextLabel, children }) {
+export default function DashboardLayout({ role, active, userName, subtitle, searchPlaceholder, contextLink, contextLabel, navCounts = {}, children }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const initials = userName.split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase();
   const items = navigation[role] || navigation.patient;
@@ -72,14 +72,14 @@ export default function DashboardLayout({ role, active, userName, subtitle, sear
       <aside className={`app-sidebar${menuOpen ? ' app-sidebar--open' : ''}`}>
         <div className="app-sidebar__brand"><ClinicLogo /></div>
         <nav className="app-sidebar__nav" aria-label={`${role} navigation`}>
-          {items.map(([label, target, icon, count]) => {
+          {items.map(([label, target, icon]) => {
             const destination = target.split('#')[0];
             const section = target.split('#')[1] || '';
             const currentSection = window.location.hash.slice(1) || (role === 'patient-settings' && active === 'profile-settings' ? 'profile' : '');
             const isActive = active === destination && (section ? section === currentSection : !currentSection);
             return (
               <a key={label} href={route(target)} className={`app-nav-link${isActive ? ' app-nav-link--active' : ''}`} aria-current={isActive ? 'page' : undefined} onClick={() => setMenuOpen(false)}>
-                <Icon name={icon} size={17} /><span>{label}</span>{count && <span className="app-nav-link__count">{count}</span>}
+                <Icon name={icon} size={17} /><span>{label}</span>{Number(navCounts[label]) > 0 && <span className="app-nav-link__count">{navCounts[label]}</span>}
               </a>
             );
           })}

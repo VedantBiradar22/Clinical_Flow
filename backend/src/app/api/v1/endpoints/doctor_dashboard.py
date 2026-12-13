@@ -19,6 +19,7 @@ router = APIRouter(prefix="/doctor", tags=["Doctor"])
 
 class DoctorQueueItem(BaseModel):
     appointment_id: UUID
+    patient_id: UUID
     reference_code: str
     queue_number: int | None
     patient_name: str
@@ -187,6 +188,7 @@ def get_doctor_dashboard(
         queue.append(
             DoctorQueueItem(
                 appointment_id=appointment.id,
+                patient_id=patient.id,
                 reference_code=appointment.reference_code,
                 queue_number=queue_numbers.get(appointment.id),
                 patient_name=patient.full_name,

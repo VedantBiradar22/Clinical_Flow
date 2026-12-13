@@ -37,7 +37,12 @@ export default function PlatformClinicsPage() {
     if (search.trim()) params.set('search', search.trim());
     if (status) params.set('status', status);
     try { setPageData(await platformApiRequest(`/platform/clinics?${params}`, { signal })); }
-    catch (reason) { if (reason.name !== 'AbortError') setError(reason.message); }
+    catch (reason) {
+      if (reason.name !== 'AbortError') {
+        setError(reason.message);
+        if (!getPlatformToken()) { setLoggedIn(false); setUser(null); }
+      }
+    }
     finally { setLoading(false); }
   }, [limit, offset, search, status]);
 
@@ -53,7 +58,7 @@ export default function PlatformClinicsPage() {
     try {
       const result = await platformApiRequest('/platform/auth/login', { method: 'POST', body: credentials });
       savePlatformSession(result); setUser(result.user); setLoggedIn(true);
-    } catch (reason) { setError(reason.message); }
+    } catch (reason) { setError(reason.message); if (!getPlatformToken()) { setLoggedIn(false); setUser(null); } }
     finally { setLoginBusy(false); }
   }
 
@@ -64,7 +69,7 @@ export default function PlatformClinicsPage() {
       setClinic(blankClinic); setModalOpen(false); setOffset(0);
       setNotice(result.invitation_sent ? `${result.name} was created. The clinic owner invitation was emailed.` : `${result.name} was created as pending. Invitation email delivery failed; check Brevo configuration.`);
       await load();
-    } catch (reason) { setError(reason.message); }
+    } catch (reason) { setError(reason.message); if (!getPlatformToken()) { setLoggedIn(false); setUser(null); } }
     finally { setSaving(false); }
   }
 
