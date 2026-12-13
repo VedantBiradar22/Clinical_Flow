@@ -4,6 +4,7 @@ import Icon from '../../components/ui/Icon.jsx';
 import PublicHeader from '../../components/layout/PublicHeader.jsx';
 import SiteFooter from '../../components/layout/SiteFooter.jsx';
 import DashboardPreview from './DashboardPreview.jsx';
+import { getAccessToken } from '../../lib/apiClient.js';
 
 const features = [
   {
@@ -65,6 +66,10 @@ function SectionHeading({ title, description, centered = false }) {
 }
 
 export default function LandingPage() {
+  const bookingHref = getAccessToken()
+    ? '?screen=booking'
+    : '?screen=register&next=booking';
+
   return (
     <div id="top">
       <PublicHeader />
@@ -85,7 +90,7 @@ export default function LandingPage() {
             </p>
 
             <div className="hero__actions">
-              <Button href="?screen=booking" icon={<Icon name="calendar" size={17} />}>
+              <Button href={bookingHref} icon={<Icon name="calendar" size={17} />}>
                 Book an Appointment
               </Button>
               <Button href="#features" variant="secondary">

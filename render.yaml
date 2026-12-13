@@ -17,6 +17,8 @@ services:
         value: ClinicFlow API
       - key: CORS_ORIGINS
         value: https://clinicflow-frontend.pages.dev
+      - key: CORS_ORIGIN_REGEX
+        value: '^https://[a-z0-9-]+\.clinicflow-frontend\.pages\.dev$'
       - key: FRONTEND_BASE_URL
         value: https://clinicflow-frontend.pages.dev
       - key: CLINIC_TIMEZONE

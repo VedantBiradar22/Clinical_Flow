@@ -519,7 +519,7 @@ export default function LoginPage() {
 
           <p className="auth-switch">
             New to ClinicFlow?{' '}
-            <a href="?screen=register">Register account</a>
+            <a href={`?screen=register${new URLSearchParams(window.location.search).get('next') === 'booking' ? '&next=booking' : ''}`}>Register account</a>
           </p>
         </form>
       )}

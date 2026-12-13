@@ -7,6 +7,7 @@ import PageHeader from '../../components/ui/PageHeader.jsx';
 import { patient } from '../../data/demoData.js';
 import { getAccessToken, getAuthUser } from '../../lib/apiClient.js';
 import { getSavedDemoRole } from '../../app/demoNavigation.js';
+import LiveBookingPage from './LiveBookingPage.jsx';
 
 const steps = ['Specialization', 'Doctor', 'Date', 'Time Slot', 'Patient Info', 'Confirm'];
 
@@ -123,7 +124,7 @@ export default function BookingPage() {
 
   if (currentRole !== 'patient') return <main className="access-denied"><h1>Patient access required</h1><p>Appointments must be booked from a patient account.</p><Button href={`?screen=${currentRole === 'doctor' ? 'doctor-dashboard' : currentRole === 'admin' ? 'admin-dashboard' : 'receptionist-dashboard'}`}>Return to dashboard</Button></main>;
 
-  if (!demoMode) return <DashboardLayout role="patient" active="booking" userName={authUser?.full_name || 'Patient'} subtitle="Patient Account"><PageHeader title="Book an Appointment" description="Choose a clinician and time at your clinic." /><p className="inline-notice" role="status">The authenticated booking flow will load only clinicians and availability from your clinic. Shared sample doctors and time slots are hidden until the tenant-scoped booking API is connected.</p><Card className="panel empty-state"><strong>Clinic availability is ready to connect</strong>Your selected appointment will be confirmed only after the clinic API creates it.</Card></DashboardLayout>;
+  if (!demoMode) return <LiveBookingPage authUser={authUser} />;
 
   return (
     <DashboardLayout

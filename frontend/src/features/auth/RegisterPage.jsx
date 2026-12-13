@@ -5,6 +5,7 @@ import Field from '../../components/ui/Field.jsx';
 import Icon from '../../components/ui/Icon.jsx';
 import { apiRequest, saveAuthSession } from '../../lib/apiClient.js';
 import { normalizePhoneNumber } from '../../lib/phone.js';
+import { openDemoDashboard } from '../../app/demoNavigation.js';
 
 const emptyForm = {
   name: '', email: '', phone: '', password: '', confirmPassword: '',
@@ -95,7 +96,7 @@ export default function RegisterPage() {
         body: { channel: form.channel, contact, clinic_slug: form.clinicSlug, code },
       });
       saveAuthSession(session);
-      window.location.assign('?screen=patient-dashboard');
+      openDemoDashboard('patient');
     } catch (error) {
       setErrors({ code: error.message });
     } finally {
@@ -158,7 +159,7 @@ export default function RegisterPage() {
           </div>
           {errors.form && <p className="form-alert" role="alert">{errors.form}</p>}
           <Button type="submit" className="auth-submit" disabled={isSubmitting || clinicLoading || clinics.length === 0}>{isSubmitting ? 'Sending…' : 'Create Account'}</Button>
-          <p className="auth-switch">Already have an account? <a href="?screen=login">Login</a></p>
+          <p className="auth-switch">Already have an account? <a href={`?screen=login${new URLSearchParams(window.location.search).get('next') === 'booking' ? '&next=booking' : ''}`}>Login</a></p>
         </form>
       ) : (
         <form className="auth-form" onSubmit={verifyCode} noValidate>

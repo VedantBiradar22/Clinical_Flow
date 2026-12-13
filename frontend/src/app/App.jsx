@@ -1,4 +1,5 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
+import { getAccessToken, getAuthUser } from '../lib/apiClient.js';
 
 const LandingPage = lazy(() => import('../features/landing/LandingPage.jsx'));
 const DesignSystemPage = lazy(() => import('../features/design-system/DesignSystemPage.jsx'));
@@ -56,10 +57,43 @@ const screens = {
   'audit-logs': AuditTrailPage,
 };
 
+const authenticatedScreens = new Set([
+  'patient-dashboard', 'booking', 'confirmation', 'profile-settings',
+  'patient-medical-history', 'receptionist-dashboard', 'queue',
+  'appointment-management', 'doctor-dashboard', 'patient-record',
+  'clinical-notes', 'admin-dashboard', 'clinic-dashboard', 'staff-roles',
+  'clinic-settings', 'patient-directory', 'doctor-directory',
+  'receptionist-directory', 'audit-trail', 'audit-logs',
+]);
+
+function AuthenticatedScreen({ screen, children }) {
+  const token = getAccessToken();
+  const user = getAuthUser();
+  const hasSession = Boolean(token && user);
+
+  useEffect(() => {
+    if (import.meta.env.DEV || hasSession) return;
+    const authScreen = screen === 'booking' ? 'register' : 'login';
+    const params = new URLSearchParams({ screen: authScreen, next: screen });
+    window.location.replace(`?${params.toString()}`);
+  }, [hasSession, screen]);
+
+  if (!import.meta.env.DEV && !hasSession) {
+    return <div className="screen-loading" role="status">Opening secure sign-in…</div>;
+  }
+
+  return children;
+}
+
 export default function App() {
   const params = new URLSearchParams(window.location.search);
   if (params.has('design-system')) return <Suspense fallback={<div className="screen-loading" role="status">Loading ClinicFlow…</div>}><DesignSystemPage /></Suspense>;
   const screen = params.get('screen') || 'landing';
   const Screen = screens[screen] || LandingPage;
-  return <Suspense fallback={<div className="screen-loading" role="status">Loading ClinicFlow…</div>}><Screen /></Suspense>;
+  const page = <Screen />;
+  return <Suspense fallback={<div className="screen-loading" role="status">Loading ClinicFlow…</div>}>
+    {authenticatedScreens.has(screen)
+      ? <AuthenticatedScreen screen={screen}>{page}</AuthenticatedScreen>
+      : page}
+  </Suspense>;
 }

@@ -1,12 +1,23 @@
 ﻿const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL ||
-  (import.meta.env.DEV ? 'http://127.0.0.1:8000/api/v1' : '/api/v1')
+  (import.meta.env.DEV
+    ? 'http://127.0.0.1:8000/api/v1'
+    : 'https://clinicflow-api-j3wl.onrender.com/api/v1')
 ).replace(/\/+$/, '');
 
 const ACCESS_TOKEN_KEY = 'clinicflow.access_token';
 const USER_KEY = 'clinicflow.user';
 const PLATFORM_TOKEN_KEY = 'clinicflow.platform.access_token';
 const PLATFORM_USER_KEY = 'clinicflow.platform.user';
+
+async function fetchClinicFlow(url, options) {
+  try {
+    return await fetch(url, options);
+  } catch (error) {
+    if (error.name === 'AbortError') throw error;
+    throw new Error('ClinicFlow could not reach the service. Check your connection, then try again in a few seconds.');
+  }
+}
 
 export function saveAuthSession(loginResponse) {
   if (!loginResponse?.access_token || !loginResponse?.user) {
@@ -88,7 +99,7 @@ export async function apiRequest(path, options = {}) {
     headers.set('Content-Type', 'application/json');
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await fetchClinicFlow(`${API_BASE_URL}${path}`, {
     ...fetchOptions,
     headers,
     ...(body === undefined
@@ -136,7 +147,7 @@ export async function platformApiRequest(path, options = {}) {
   const token = getPlatformToken();
   if (token) headers.set('Authorization', `Bearer ${token}`);
   if (body !== undefined && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await fetchClinicFlow(`${API_BASE_URL}${path}`, {
     ...fetchOptions,
     headers,
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),

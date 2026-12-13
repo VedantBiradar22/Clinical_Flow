@@ -23,5 +23,15 @@ export function openDemoDashboard(role = 'patient') {
     : 'patient';
 
   window.sessionStorage.setItem(storageKey, safeRole);
-  window.location.assign(`?screen=${roleScreens[safeRole]}`);
+  const requestedScreen = new URLSearchParams(window.location.search).get('next');
+  const allowedPatientDestinations = new Set([
+    'booking',
+    'confirmation',
+    'patient-dashboard',
+  ]);
+  const destination = safeRole === 'patient' && allowedPatientDestinations.has(requestedScreen)
+    ? requestedScreen
+    : roleScreens[safeRole];
+
+  window.location.assign(`?screen=${destination}`);
 }

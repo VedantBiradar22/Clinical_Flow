@@ -74,6 +74,23 @@
 .time-option:disabled { color: #94a3b8; background: #f1f5f9; cursor: not-allowed; text-decoration: line-through; }
 .booking-actions { display: flex; justify-content: flex-end; gap: 9px; padding-top: 17px; margin-top: 18px; border-top: 1px solid var(--color-border); }
 .booking-summary { position: sticky; top: 80px; display: grid; gap: 13px; }
+.live-booking-card { display: grid; gap: 22px; }
+.live-booking-section { display: grid; gap: 9px; padding-bottom: 20px; border-bottom: 1px solid var(--color-border); }
+.live-booking-section h2 { margin: 0; font-size: 18px; letter-spacing: -.02em; }
+.live-booking-section .booking-card__intro { margin: 0 0 4px; }
+.live-booking-step { color: var(--color-primary); font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.live-booking-filter { max-width: 320px; }
+.live-booking-card .doctor-selection { max-height: 310px; overflow: auto; padding-right: 3px; }
+.live-booking-card .doctor-option { width: 100%; cursor: pointer; }
+.live-booking-card .doctor-option:hover, .live-booking-card .time-option:hover { border-color: var(--color-primary); }
+.booking-state-card { display: flex; align-items: flex-start; gap: 15px; padding: 24px; }
+.booking-state-card__icon { width: 42px; height: 42px; display: grid; flex: 0 0 auto; place-items: center; border-radius: 12px; color: var(--color-primary); background: var(--color-secondary); }
+.booking-state-card h2 { margin: 1px 0 5px; font-size: 18px; }
+.booking-state-card p { margin: 0 0 14px; color: var(--color-text-muted); }
+.live-booking-summary .review-row { align-items: flex-start; }
+.live-booking-summary .review-row strong { max-width: 62%; }
+.booking-privacy-note { display: flex; align-items: flex-start; gap: 7px; margin: 0; padding-top: 12px; border-top: 1px solid var(--color-border); color: var(--color-text-muted); font-size: 11px; line-height: 1.5; }
+.booking-privacy-note svg { flex: 0 0 auto; color: var(--color-primary); }
 .review-row { display: flex; justify-content: space-between; gap: 12px; padding-block: 5px; }
 .review-row span { color: var(--color-text-muted); font-size: 12px; }
 .review-row strong { text-align: right; font-size: 12px; }

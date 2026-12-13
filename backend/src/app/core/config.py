@@ -13,6 +13,7 @@ class Settings(BaseSettings):
         "http://localhost:5173,"
         "http://127.0.0.1:5173"
     )
+    cors_origin_regex: str | None = None
     frontend_base_url: str = "http://127.0.0.1:5173"
 
     # Local development defaults to SQLite.
@@ -89,6 +90,13 @@ class Settings(BaseSettings):
             for origin in origins
         ):
             raise ValueError("Production CORS_ORIGINS must contain exact HTTPS origins only.")
+
+        if self.cors_origin_regex:
+            import re
+            try:
+                re.compile(self.cors_origin_regex)
+            except re.error as error:
+                raise ValueError("CORS_ORIGIN_REGEX must be a valid regular expression.") from error
 
         if not self.frontend_base_url.lower().startswith("https://"):
             raise ValueError("Production FRONTEND_BASE_URL must use HTTPS.")
