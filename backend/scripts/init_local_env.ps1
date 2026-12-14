@@ -1,5 +1,5 @@
 $ErrorActionPreference = 'Stop'
-$backendRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
+$backendRoot = Split-Path -Parent $PSScriptRoot
 $examplePath = Join-Path $backendRoot '.env.example'
 $envPath = Join-Path $backendRoot '.env'
 if (-not (Test-Path -LiteralPath $examplePath)) { throw 'Missing .env.example.' }
