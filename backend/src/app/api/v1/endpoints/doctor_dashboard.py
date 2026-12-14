@@ -2,7 +2,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, aliased
@@ -38,6 +38,20 @@ class DoctorDashboardResponse(BaseModel):
     completed_consultations: int
     upcoming_appointments: int
     queue: list[DoctorQueueItem]
+
+
+class DoctorPatientItem(BaseModel):
+    patient_id: UUID
+    patient_name: str
+    email: str
+    phone_number: str
+    last_visit_at_utc: datetime
+    visit_count: int
+
+
+class DoctorPatientsResponse(BaseModel):
+    items: list[DoctorPatientItem]
+    total: int
 
 
 def _as_utc(value: datetime) -> datetime:
@@ -208,4 +222,76 @@ def get_doctor_dashboard(
         completed_consultations=completed_consultations,
         upcoming_appointments=upcoming_appointments,
         queue=queue,
+    )
+
+
+@router.get("/patients", response_model=DoctorPatientsResponse)
+def list_doctor_patients(
+    search: str | None = Query(default=None, max_length=120),
+    limit: int = Query(default=100, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> DoctorPatientsResponse:
+    """List only patients with an appointment assigned to the signed-in doctor."""
+    if current_user.role != UserRole.DOCTOR:
+        raise HTTPException(
+            status_code=403,
+            detail="Doctor account access is required.",
+        )
+
+    profile = db.scalar(
+        select(DoctorProfile).where(
+            DoctorProfile.user_id == current_user.id,
+            DoctorProfile.clinic_id == current_user.clinic_id,
+            DoctorProfile.is_active.is_(True),
+        )
+    )
+    if profile is None:
+        raise HTTPException(
+            status_code=404,
+            detail="An active doctor profile was not found.",
+        )
+
+    patient = aliased(User)
+    conditions = [
+        Appointment.clinic_id == current_user.clinic_id,
+        Appointment.doctor_profile_id == profile.id,
+        patient.clinic_id == current_user.clinic_id,
+        patient.role == UserRole.PATIENT,
+    ]
+    if search and search.strip():
+        term = f"%{search.strip()}%"
+        conditions.append(
+            (patient.full_name.ilike(term))
+            | (patient.email.ilike(term))
+            | (patient.phone_number.ilike(term))
+        )
+
+    grouped = (
+        select(
+            patient.id.label("patient_id"),
+            patient.full_name.label("patient_name"),
+            patient.email.label("email"),
+            patient.phone_number.label("phone_number"),
+            func.max(Appointment.appointment_at_utc).label("last_visit_at_utc"),
+            func.count(Appointment.id).label("visit_count"),
+        )
+        .join(Appointment, Appointment.patient_id == patient.id)
+        .where(*conditions)
+        .group_by(patient.id, patient.full_name, patient.email, patient.phone_number)
+        .subquery()
+    )
+
+    total = db.scalar(select(func.count()).select_from(grouped)) or 0
+    rows = db.execute(
+        select(grouped)
+        .order_by(grouped.c.last_visit_at_utc.desc(), grouped.c.patient_name.asc())
+        .limit(limit)
+        .offset(offset)
+    ).mappings().all()
+
+    return DoctorPatientsResponse(
+        items=[DoctorPatientItem(**row) for row in rows],
+        total=total,
     )

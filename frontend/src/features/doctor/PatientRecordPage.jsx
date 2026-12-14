@@ -31,6 +31,10 @@ export default function PatientRecordPage() {
   const demoMode = import.meta.env.DEV && !getAccessToken();
   const patientId = new URLSearchParams(window.location.search).get('patientId');
   const [record, setRecord] = useState(null);
+  const [patients, setPatients] = useState([]);
+  const [patientSearch, setPatientSearch] = useState('');
+  const [directoryLoading, setDirectoryLoading] = useState(!patientId && !demoMode);
+  const [directoryError, setDirectoryError] = useState('');
   const [loading, setLoading] = useState(Boolean(patientId) && !demoMode);
   const [error, setError] = useState('');
   const [retryKey, setRetryKey] = useState(0);
@@ -51,14 +55,63 @@ export default function PatientRecordPage() {
     return () => controller.abort();
   }, [demoMode, patientId, retryKey]);
 
+  useEffect(() => {
+    if (demoMode || patientId) return undefined;
+    if (!getAccessToken()) {
+      setDirectoryLoading(false);
+      setDirectoryError('Sign in with a doctor account to view assigned patient records.');
+      return undefined;
+    }
+
+    const controller = new AbortController();
+    setDirectoryLoading(true);
+    setDirectoryError('');
+    apiRequest('/doctor/patients?limit=100', { signal: controller.signal })
+      .then((result) => setPatients(result.items || []))
+      .catch((loadError) => {
+        if (loadError.name !== 'AbortError') {
+          setDirectoryError(loadError.message || 'We could not load your assigned patients.');
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setDirectoryLoading(false);
+      });
+    return () => controller.abort();
+  }, [demoMode, patientId, retryKey]);
+
+  const shownPatients = patients.filter((patient) =>
+    `${patient.patient_name} ${patient.email} ${patient.phone_number}`
+      .toLowerCase()
+      .includes(patientSearch.trim().toLowerCase()),
+  );
+
   if (role !== 'doctor') return <main className="access-denied"><h1>Doctor access required</h1><p>Clinical patient records are available only to authorized care team members.</p><Button href={`?screen=${role === 'patient' ? 'patient-dashboard' : role === 'admin' ? 'admin-dashboard' : 'receptionist-dashboard'}`}>Return to dashboard</Button></main>;
 
   if (!demoMode) {
     const patient = record?.patient;
     const visits = record?.visit_history || [];
     return <DashboardLayout role="doctor" active="patient-record" userName={authUser?.full_name || 'Doctor'} subtitle="Patient Records" contextLink="?screen=doctor-dashboard" contextLabel="Back to Queue">
-      <PageHeader title={patient?.full_name || 'Patient record'} description={patient ? `${patient.email} · ${patient.phone_number}` : 'Open a patient record from your assigned appointment queue.'} action={<Button href="?screen=doctor-dashboard#appointments" variant="secondary">Return to Queue</Button>} />
-      {!patientId && <Card className="panel empty-state"><strong>Select a patient from your queue</strong>Use “Open patient record” beside a patient in today’s doctor queue. Patient records are limited to patients assigned to your care.</Card>}
+      <PageHeader
+        title={patient?.full_name || 'Patient records'}
+        description={patient ? `${patient.email} · ${patient.phone_number}` : 'Patients with appointments assigned to your care.'}
+        action={<div className="patient-record-page-actions">{patientId && <Button href="?screen=patient-record" variant="secondary">All My Patients</Button>}<Button href="?screen=doctor-dashboard#appointments" variant="secondary">Return to Queue</Button></div>}
+      />
+      {!patientId && <Card className="panel patient-directory-panel">
+        <div className="panel__heading"><div><h2>My Patients</h2><p>Records are limited to patients with an appointment assigned to you.</p></div><span className="muted">{directoryLoading ? 'Loading…' : `${patients.length} patient${patients.length === 1 ? '' : 's'}`}</span></div>
+        <label className="search-control patient-directory-search">
+          <span className="sr-only">Search assigned patients</span>
+          <input placeholder="Search by name, email, or phone…" value={patientSearch} onChange={(event) => setPatientSearch(event.target.value)} />
+        </label>
+        {directoryError && <div className="form-alert form-alert--error" role="alert">{directoryError} <button className="text-button" type="button" onClick={() => setRetryKey((key) => key + 1)}>Try again</button></div>}
+        {directoryLoading && <div className="empty-state" role="status">Loading your clinic-scoped patient list…</div>}
+        {!directoryLoading && !directoryError && shownPatients.length === 0 && <div className="empty-state"><strong>{patients.length ? 'No patients match this search' : 'No assigned patient records yet'}</strong>{patients.length ? 'Try a different name, email, or phone number.' : 'Patients will appear after an appointment has been assigned to your doctor account.'}</div>}
+        {!directoryLoading && shownPatients.length > 0 && <div className="patient-directory-list">
+          {shownPatients.map((item) => <article className="patient-directory-item" key={item.patient_id}>
+            <div><h3>{item.patient_name}</h3><p>{item.email} · {item.phone_number}</p><span>{item.visit_count} visit{item.visit_count === 1 ? '' : 's'} · Last visit {formatDate(item.last_visit_at_utc)}</span></div>
+            <Button size="small" variant="secondary" href={`?screen=patient-record&patientId=${encodeURIComponent(item.patient_id)}`}>Open record</Button>
+          </article>)}
+        </div>}
+      </Card>}
       {error && <div className="form-alert form-alert--error" role="alert">{error} <button className="text-button" type="button" onClick={() => setRetryKey((key) => key + 1)}>Try again</button></div>}
       {loading && <Card className="panel clinic-loading" role="status">Loading the clinic-scoped patient record…</Card>}
       {!loading && patient && <div className="content-grid patient-record-grid">

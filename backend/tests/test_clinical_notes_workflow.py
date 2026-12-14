@@ -8,7 +8,7 @@ from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.api.v1.endpoints import admin_patients, clinical_notes, patient_dashboard, patient_records
+from app.api.v1.endpoints import admin_patients, clinical_notes, doctor_dashboard, patient_dashboard, patient_records
 from app.db.base import Base
 from app.db.session import set_tenant_scope
 from app.models import Appointment, Clinic, ClinicalNote, DoctorProfile, User, UserRole
@@ -368,5 +368,62 @@ def test_patient_directory_is_clinic_scoped_and_staff_only(note_workspace):
         admin_patients.list_clinic_patients(
             search=None, is_active=None, limit=50, offset=0,
             db=db, current_user=note_workspace["doctor"],
+        )
+    assert raised.value.status_code == 403
+
+
+def test_doctor_patient_directory_is_limited_to_assigned_care(note_workspace):
+    db = note_workspace["db"]
+    clinic = note_workspace["clinic"]
+    doctor = note_workspace["doctor"]
+    other_patient = User(
+        id=uuid4(), clinic_id=clinic.id, full_name="Taylor Unassigned",
+        email=f"taylor-{uuid4().hex[:8]}@north.test",
+        phone_number=f"+9197{uuid4().hex[:10]}", hashed_password="test-hash",
+        role=UserRole.PATIENT, is_active=True,
+        email_verified=True, phone_verified=True,
+    )
+    other_doctor = User(
+        id=uuid4(), clinic_id=clinic.id, full_name="Dr. Other North",
+        email=f"doctor-{uuid4().hex[:8]}@north.test",
+        phone_number=f"+9196{uuid4().hex[:10]}", hashed_password="test-hash",
+        role=UserRole.DOCTOR, is_active=True,
+        email_verified=True, phone_verified=True,
+    )
+    db.add_all([other_patient, other_doctor])
+    db.flush()
+    other_profile = DoctorProfile(
+        id=uuid4(), clinic_id=clinic.id, user_id=other_doctor.id,
+        specialization="Cardiology", experience_years=7,
+        consultation_fee=60, is_active=True,
+    )
+    db.add(other_profile)
+    db.flush()
+    db.add(Appointment(
+        id=uuid4(), clinic_id=clinic.id, reference_code=f"CF-{uuid4().hex[:10]}",
+        patient_id=other_patient.id, doctor_profile_id=other_profile.id,
+        specialization="Cardiology",
+        appointment_at_utc=datetime.now(timezone.utc) - timedelta(days=3),
+        duration_minutes=30, consultation_fee=60,
+        status=AppointmentStatus.COMPLETED,
+    ))
+    db.commit()
+
+    page = doctor_dashboard.list_doctor_patients(
+        search=None, limit=100, offset=0, db=db, current_user=doctor,
+    )
+    assert page.total == 1
+    assert [item.patient_id for item in page.items] == [note_workspace["patient"].id]
+    assert page.items[0].visit_count == 1
+
+    searched = doctor_dashboard.list_doctor_patients(
+        search="Sam Patient", limit=100, offset=0, db=db, current_user=doctor,
+    )
+    assert searched.total == 1
+
+    with pytest.raises(HTTPException) as raised:
+        doctor_dashboard.list_doctor_patients(
+            search=None, limit=100, offset=0,
+            db=db, current_user=note_workspace["patient"],
         )
     assert raised.value.status_code == 403

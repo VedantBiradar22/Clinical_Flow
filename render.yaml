@@ -24,9 +24,11 @@ services:
       - key: CLINIC_TIMEZONE
         value: Asia/Kolkata
       - key: CLINICAL_AI_ENABLED
-        value: "false"
+        value: "true"
       - key: CLINICAL_AI_PROVIDER
         value: gemini
+      - key: GEMINI_API_KEY
+        sync: false
       - key: SMS_OTP_ENABLED
         value: "false"
       - key: JWT_SECRET
