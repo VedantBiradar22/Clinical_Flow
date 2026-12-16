@@ -1,3 +1,4 @@
+import '../../styles/landing.css';
 import Button from '../../components/ui/Button.jsx';
 import Card from '../../components/ui/Card.jsx';
 import Icon from '../../components/ui/Icon.jsx';

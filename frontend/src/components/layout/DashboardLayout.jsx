@@ -1,3 +1,5 @@
+import '../../styles/dashboard.css';
+import '../../styles/multiclinic.css';
 import { useState } from 'react';
 import ClinicLogo from '../brand/ClinicLogo.jsx';
 import Icon from '../ui/Icon.jsx';

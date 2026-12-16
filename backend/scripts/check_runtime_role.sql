@@ -21,4 +21,8 @@ ORDER BY c.relname;
 
 SELECT has_table_privilege(current_user, 'audit_events', 'UPDATE') AS can_update_audit,
        has_table_privilege(current_user, 'audit_events', 'DELETE') AS can_delete_audit,
+       has_table_privilege(current_user, 'platform_audit_events', 'UPDATE') AS can_update_platform_audit,
+       has_table_privilege(current_user, 'platform_audit_events', 'DELETE') AS can_delete_platform_audit,
        has_table_privilege(current_user, 'request_limits', 'INSERT') AS can_insert_limits;
+
+SELECT has_table_privilege(current_user, 'platform_admins', 'INSERT,UPDATE,DELETE,TRUNCATE') AS can_mutate_platform_admins;

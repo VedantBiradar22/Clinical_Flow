@@ -1,3 +1,5 @@
+import '../../styles/multiclinic.css';
+import '../../styles/admin.css';
 import { useEffect, useState } from 'react';
 import ClinicLogo from '../../components/brand/ClinicLogo.jsx';
 import Badge from '../../components/ui/Badge.jsx';

@@ -105,7 +105,13 @@ def main():
         assert conn.execute("SELECT count(*) FROM appointments").fetchone()[0] == 0
         conn.rollback()
         for statement in ("CREATE TABLE unauthorized_test (id integer)",
-                          "UPDATE audit_events SET action = action WHERE false"):
+                          "UPDATE audit_events SET action = action WHERE false",
+                          "DELETE FROM audit_events WHERE false",
+                          "UPDATE platform_audit_events SET action = action WHERE false",
+                          "DELETE FROM platform_audit_events WHERE false",
+                          "UPDATE platform_admins SET is_active = false WHERE false",
+                          "DELETE FROM platform_admins WHERE false",
+                          "INSERT INTO platform_admins (id) SELECT NULL WHERE false"):
             try:
                 conn.execute(statement)
             except psycopg.errors.InsufficientPrivilege:

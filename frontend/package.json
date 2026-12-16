@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test"
+    "test": "node --test",
+    "benchmark:3g": "node scripts/benchmark_3g.mjs"
   },
   "dependencies": {
     "react": "^19.3.1",

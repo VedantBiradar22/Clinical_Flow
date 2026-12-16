@@ -76,3 +76,37 @@
   .swatch-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .field-grid { grid-template-columns: 1fr; }
 }
+
+.text-button {
+  padding: 0;
+  border: 0;
+  color: var(--color-primary);
+  background: transparent;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.form-alert {
+  padding: 10px 12px;
+  margin: 0;
+  border: 1px solid #ccefe7;
+  border-radius: 10px;
+  color: var(--color-primary-dark);
+  background: #f0fdfa;
+  font-size: 12px;
+}
+
+.form-alert--error {
+  border-color: #fecaca;
+  color: #991b1b;
+  background: #fef2f2;
+}
+
+.form-grid {
+  display: grid;
+  gap: 12px;
+}
+
+.form-grid--two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}

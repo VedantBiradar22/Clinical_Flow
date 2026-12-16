@@ -84,3 +84,5 @@ jobs:
       - run: npm audit --audit-level=high
       - run: npm test
       - run: npm run build
+      - name: Check key screens on emulated Fast 3G
+        run: npm run benchmark:3g

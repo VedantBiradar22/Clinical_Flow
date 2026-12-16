@@ -34,7 +34,7 @@ Work on a feature branch with a separate database and test credentials. Producti
 
 The CI job `postgres-security` provisions a disposable PostgreSQL server and tests the grants in `backend/scripts/runtime_role_grants.sql`. It checks forced row isolation, restricted schema and audit access, login and cross-clinic API denial. The test script refuses non-local targets and nonempty databases.
 
-For staging, create `clinicflow_app` as a separate login with no privileged memberships or ownership. Keep its password in the secret manager. After migrations, review and run `runtime_role_grants.sql` as the owner. Existing grants and inherited permissions require separate inspection. Connect as the runtime role and run the read-only `check_runtime_role.sql`. Expect all role flags false, no privileged memberships, `can_create_in_public` false, all eight listed tables present with both RLS flags true, and audit update/delete false. Check table owners and inherited permissions before release. Read-only Neon metadata was inspected on 16 December 2026. The production role has audit UPDATE and DELETE grants. The grant remediation and new migration have not been applied. See LIVE_SECURITY_CHECK_2026-12-16.md.
+For staging, create `clinicflow_app` as a separate login with no privileged memberships or ownership. Keep its password in the secret manager. After migrations, review and run `runtime_role_grants.sql` as the owner. Existing grants and inherited permissions require separate inspection. Connect as the runtime role and run the read-only `check_runtime_role.sql`. Expect all role flags false, no privileged memberships, `can_create_in_public` false, all eight listed tables present with both RLS flags true, and audit update/delete false on both audit tables. Verify platform administrator mutation privileges are also false. Provision platform administrators through a separately authorized owner connection using create_platform_admin.py. Check table owners and inherited permissions before release. Read-only Neon metadata was inspected on 16 December 2026. The production role has audit UPDATE and DELETE grants. The grant remediation and new migration have not been applied. See LIVE_SECURITY_CHECK_2026-12-16.md.
 
 ## Provider verification
 
@@ -51,3 +51,7 @@ The Neon demo seeder now requires `APP_ENV=test` and `DEMO_SEED_TARGET_SHA256` m
 3. Put reusable business logic in `backend/src/app/services` and schema changes in an Alembic migration.
 4. Enforce authentication, role and clinic ownership on the server. Test allowed and denied cases, then run the backend and frontend checks.
 5. Record significant decisions in `docs/decisions` and update the readiness checklist.
+
+## Performance verification
+
+See PERFORMANCE_3G.md for the Fast 3G CI check, simulated API scope and the remaining Slow 3G limitation. Verify real staging response times before release.

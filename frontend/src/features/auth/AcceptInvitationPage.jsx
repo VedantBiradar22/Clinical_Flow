@@ -1,3 +1,4 @@
+import '../../styles/multiclinic.css';
 import { useEffect, useState } from 'react';
 import ClinicLogo from '../../components/brand/ClinicLogo.jsx';
 import Button from '../../components/ui/Button.jsx';

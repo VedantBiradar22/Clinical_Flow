@@ -21,7 +21,7 @@ This tracker adapts the supplied guides to ClinicFlow. Status describes reposito
 15. **Vulnerable packages** · Implemented. npm audit and installed Python dependency advisory checks passed locally. Repeat in CI.
 16. **File upload types** · Not applicable. No upload endpoint exists. Validate types, size and content if added.
 17. **Independent security review** · Review. Local code review fixed missing token revocation on password changes and resets, and removed exception traces from OTP logging. Bandit reported one low-severity finding for the intentionally public demo password. An independent assessment remains outstanding.
-18. **Security headers** · Implemented. API middleware and Cloudflare Pages headers were added. Verify deployed headers.
+18. **Security headers** · Partial. API middleware and Cloudflare Pages headers are tested locally. Verify deployed headers after release.
 19. **Webhook signatures** · Not applicable. No incoming webhooks exist. Verify signatures and replays before adding one.
 
 ## 103 production checks
@@ -45,7 +45,7 @@ This tracker adapts the supplied guides to ClinicFlow. Status describes reposito
 | 15. Timezones | Implemented | Appointment instants use UTC and clinics have named time zones. |
 | 16. Caching | Review | Measure before adding caching. Avoid shared caches for patient data. |
 | 17. Cache Invalidation | Review | Define invalidation if caching is introduced. |
-| 18. Load Testing | External | Run realistic staging load tests. |
+| 18. Load Testing | Partial | Fast 3G key-screen checks pass locally with simulated APIs. Slow 3G misses the target. Run realistic staging load tests. |
 | 19. Cold Starts | External | Measure Render cold starts and user-facing timeout behavior. |
 | 20. Timeouts | Partial | External AI and Turnstile requests have timeouts. Review email and SMS calls. |
 | 21. Retries with Backoff | Review | Add bounded retries only for safe, idempotent operations. |

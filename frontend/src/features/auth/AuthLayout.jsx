@@ -1,3 +1,4 @@
+import '../../styles/auth.css';
 import ClinicLogo from '../../components/brand/ClinicLogo.jsx';
 import Icon from '../../components/ui/Icon.jsx';
 

@@ -181,3 +181,21 @@ def test_daily_counter_uses_its_own_window(limits_db):
     assert consume_request("clinic", "daily", 1, now=86401, window_seconds=86400) == 0
     assert consume_request("clinic", "daily", 1, now=86402, window_seconds=86400) == 86398
     assert consume_request("clinic", "daily", 1, now=172800, window_seconds=86400) == 0
+
+def test_production_headers_on_success_and_rejection():
+    app = FastAPI()
+    app.add_middleware(HttpSecurityMiddleware)
+
+    @app.get("/test")
+    def read():
+        return {"ok": True}
+
+    with patch.object(settings, "app_env", "production"), TestClient(app) as client:
+        responses = [client.get("/test"), client.post("/test", content=b"x" * (MAX_BODY_BYTES + 1))]
+    for response in responses:
+        assert response.headers["strict-transport-security"] == "max-age=31536000"
+        assert response.headers["x-content-type-options"] == "nosniff"
+        assert response.headers["x-frame-options"] == "DENY"
+        assert response.headers["referrer-policy"] == "no-referrer"
+        assert response.headers["cache-control"] == "no-store"
+        assert response.headers["x-request-id"]
