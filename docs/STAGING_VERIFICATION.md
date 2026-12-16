@@ -48,7 +48,7 @@ In Render create a **new** Blueprint from the development branch
 `codex/security-hardening` and select `render-staging.yaml` as its file path.
 Do not sync the existing production Blueprint with this file. Render generates
 new JWT and OTP secrets. Supply the restricted staging Neon role URL and
-staging Brevo credentials in the secret prompts. Keep the migration owner URL
+no Brevo credentials while EMAIL_DELIVERY_ENABLED is false. Keep the migration owner URL
 out of the running service. The blueprint disables clinical AI and SMS until
 separate provider credentials are configured.
 

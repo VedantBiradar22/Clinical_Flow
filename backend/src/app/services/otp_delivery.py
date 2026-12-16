@@ -16,6 +16,11 @@ def _ensure_sms_otp_enabled() -> None:
         raise SmsOtpDisabledError(SMS_OTP_DISABLED_MESSAGE)
 
 
+def _ensure_email_delivery_enabled() -> None:
+    if not settings.email_delivery_enabled:
+        raise RuntimeError("Email delivery is disabled.")
+
+
 def _secret_value(value: SecretStr | None, setting_name: str) -> str:
     if value is None or not value.get_secret_value().strip():
         raise RuntimeError(f"{setting_name} is not configured.")
@@ -23,6 +28,7 @@ def _secret_value(value: SecretStr | None, setting_name: str) -> str:
 
 
 def send_email_otp(recipient: str, code: str) -> None:
+    _ensure_email_delivery_enabled()
     api_key = _secret_value(settings.brevo_api_key, "BREVO_API_KEY")
     sender_email = (settings.brevo_sender_email or "").strip()
 
@@ -54,6 +60,7 @@ def send_email_otp(recipient: str, code: str) -> None:
 
 
 def send_invitation_email(recipient: str, clinic_name: str, role: str, invite_url: str) -> None:
+    _ensure_email_delivery_enabled()
     api_key = _secret_value(settings.brevo_api_key, "BREVO_API_KEY")
     sender_email = (settings.brevo_sender_email or "").strip()
     if not sender_email:

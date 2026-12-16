@@ -47,6 +47,9 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 30
 
+    # Email delivery can be disabled for isolated staging. Missing providers fail closed.
+    email_delivery_enabled: bool = True
+
     # Brevo email settings. Keep credentials in .env.
     brevo_api_key: SecretStr | None = None
     brevo_sender_email: str | None = None
@@ -124,7 +127,7 @@ class Settings(BaseSettings):
         if len(self.jwt_secret.get_secret_value()) < 32 or self.jwt_algorithm != "HS256":
             raise ValueError("Production requires a 32-character JWT secret and HS256.")
 
-        if (
+        if self.email_delivery_enabled and (
             self.brevo_api_key is None
             or not self.brevo_api_key.get_secret_value().strip()
             or not (self.brevo_sender_email or "").strip()
