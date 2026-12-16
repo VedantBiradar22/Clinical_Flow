@@ -27,3 +27,13 @@ Use `BENCHMARK_PROFILE=slow` to test 400 Kbit/s download, 200 Kbit/s upload and 
 All 33 Fast 3G samples passed. A separate single-run Slow 3G check of the first nine screens took approximately 3.1–4.4 seconds and failed the target. The two-second target remains unmet on Slow 3G. Measure the deployed site with real staging data and network conditions before making a production performance guarantee.
 
 The frontend now loads feature styles with their screens and uses system font fallbacks without a blocking external font stylesheet. CI runs the Fast 3G benchmark after building.
+
+## Benchmark validation and diagnostics
+
+The benchmark requires a successful application document and a visible heading inside the app. Authenticated screens must also complete a simulated API request. Set `BENCHMARK_TRACE=1` to print resource sizes and completion times.
+
+A Slow 3G resource trace showed the main JavaScript taking about 2.4 seconds to arrive, followed by screen chunks and simulated API latency. Experiments grouping shared dashboard components improved some individual samples but still missed two seconds and increased initial downloads. The existing bundle layout was retained.
+
+## Latest verification
+
+With the stricter checks, all 33 Fast 3G samples passed. The slowest was the receptionist dashboard at 1.633 s. All 11 single-run Slow 3G samples exceeded two seconds, ranging from 3.168 s to 4.423 s. These are local simulations with the backend excluded.

@@ -46,15 +46,19 @@ async function connect(url) {
   await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
   let id = 0;
   const pending = new Map();
+  const documents = [];
   ws.onmessage = event => {
     const msg = JSON.parse(event.data);
+    if (msg.method === 'Network.responseReceived' && msg.params.type === 'Document') {
+      documents.push(msg.params.response);
+    }
     if (msg.id && pending.has(msg.id)) {
       const [resolve, reject] = pending.get(msg.id);
       pending.delete(msg.id);
       if (msg.error) reject(Error(msg.error.message)); else resolve(msg.result);
     }
   };
-  return { close: () => ws.close(), send: (method, params = {}) => new Promise((resolve, reject) => {
+  return { documents, close: () => ws.close(), send: (method, params = {}) => new Promise((resolve, reject) => {
     const key = ++id; pending.set(key, [resolve, reject]);
     ws.send(JSON.stringify({ id: key, method, params }));
   }) };
@@ -96,7 +100,7 @@ const instrumentation = `
     for (const entry of list.getEntries()) window.__perf.lcp = entry.startTime;
   }).observe({ type: 'largest-contentful-paint', buffered: true });
   function checkHeading() {
-    const el = document.querySelector('h1, main h2, .page-header h2');
+    const el = document.querySelector('#root h1, #root main h2, #root .page-header h2');
     if (el && el.getBoundingClientRect().width && el.textContent.trim()) {
       window.__perf.heading = performance.now();
     } else requestAnimationFrame(checkHeading);
@@ -146,7 +150,8 @@ try {
           source: instrumentation.replace('NETWORK_LATENCY', String(network.latency)) + session
         });
         const extra = screen === 'clinical-notes' ? '&appointmentId=benchmark-appointment' : '';
-        await cdp.send('Page.navigate', { url: base + '/?screen=' + screen + extra });
+        const navigation = await cdp.send('Page.navigate', { url: base + '/?screen=' + screen + extra });
+        if (navigation.errorText) throw Error('Navigation failed for ' + screen + ': ' + navigation.errorText);
         let sample;
         for (let i = 0; i < 150; i++) {
           await sleep(100);
@@ -158,6 +163,15 @@ try {
               sample.now > Math.max(sample.heading, sample.lastResponse) + 600) break;
         }
         if (!sample?.heading || !sample?.lcp) throw Error('No heading or LCP for ' + screen);
+        if (!cdp.documents.some(doc => doc.url.startsWith(base + '/') && doc.status === 200)) {
+          throw Error('No successful application document for ' + screen);
+        }
+        if (role && !sample.lastResponse) throw Error('No simulated API response for ' + screen);
+        if (process.env.BENCHMARK_TRACE === '1') {
+          const trace = await cdp.send('Runtime.evaluate', { returnByValue: true, expression:
+            'JSON.stringify(performance.getEntriesByType("resource").map(r => ({path: new URL(r.name).pathname, bytes: r.encodedBodySize, end_ms: Math.round(r.responseEnd)})))' });
+          console.error('Resource timings for ' + screen + ': ' + trace.result.value);
+        }
         samples.push(Math.round(Math.max(sample.lcp, sample.heading, sample.lastResponse)));
         console.error(screen + ' run ' + (run + 1) + ': ' + samples.at(-1) + ' ms');
       } finally {
