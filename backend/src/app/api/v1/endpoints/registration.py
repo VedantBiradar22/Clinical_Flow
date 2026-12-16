@@ -206,6 +206,8 @@ def _find_pending(
     channel: str,
     contact: str,
     now: int,
+    *,
+    for_update: bool = False,
 ) -> PendingRegistration | None:
     column = (
         PendingRegistration.email
@@ -213,7 +215,7 @@ def _find_pending(
         else PendingRegistration.phone_number
     )
 
-    return db.scalar(
+    statement = (
         select(PendingRegistration)
         .where(
             column == contact,
@@ -222,15 +224,18 @@ def _find_pending(
         )
         .order_by(PendingRegistration.created_at.desc())
     )
+    if for_update:
+        statement = statement.with_for_update()
+    return db.scalar(statement)
 
 
 def _verify_email_code(
     db: Session,
     contact: str,
     code: str,
-    now: int,
 ) -> bool:
     recipient_hash = _recipient_hash("email", contact)
+    # Hold the code lock until the registration transaction commits.
     challenge = db.scalar(
         select(EmailOtpChallenge)
         .where(
@@ -239,7 +244,9 @@ def _verify_email_code(
             EmailOtpChallenge.consumed_at_epoch.is_(None),
         )
         .order_by(EmailOtpChallenge.created_at.desc())
+        .with_for_update()
     )
+    now = int(time.time())
 
     if challenge is None:
         return False
@@ -475,13 +482,13 @@ def verify_registration(
     set_tenant_scope(db, clinic.id)
     contact = _normalize_contact(payload.channel, payload.contact)
     now = int(time.time())
-    pending = _find_pending(db, payload.channel, contact, now)
+    pending = _find_pending(db, payload.channel, contact, now, for_update=True)
 
-    if pending is None:
+    if pending is None or pending.expires_at_epoch <= int(time.time()):
         raise HTTPException(status_code=400, detail=INVALID_CODE_MESSAGE)
 
     if payload.channel == "email":
-        is_valid = _verify_email_code(db, contact, payload.code, now)
+        is_valid = _verify_email_code(db, contact, payload.code)
     else:
         try:
             is_valid = verify_sms_otp(contact, payload.code)

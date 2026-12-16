@@ -36,8 +36,8 @@ This tracker adapts the supplied guides to ClinicFlow. Status describes reposito
 | 6. Backups | External | Configure and verify Neon backup retention and separate copies. |
 | 7. Testing a Restore | External | Restore to a separate Neon branch and verify records. |
 | 8. Transactions | Implemented | SQLAlchemy transactions wrap multi-step writes. Test critical failure paths. |
-| 9. Race Conditions | Partial | Review concurrent booking and OTP race cases on PostgreSQL. |
-| 10. Row Locking | Review | Evaluate row locks for concurrent mutations using PostgreSQL. |
+| 9. Race Conditions | Partial | PostgreSQL tests verify concurrent booking and email-code redemption. Concurrent code delivery still needs review. |
+| 10. Row Locking | Partial | Email-code verification and queue transitions use row locks. Review other concurrent mutations as features change. |
 | 11. Unique Constraints | Implemented | Model and migration constraints exist. Review booking uniqueness under concurrency. |
 | 12. Foreign Keys | Implemented | Foreign keys link clinic-owned records. |
 | 13. Soft Deletes | Review | Define retention and deletion policy before adding soft deletes. |
@@ -166,3 +166,5 @@ This tracker adapts the supplied guides to ClinicFlow. Status describes reposito
 ## Status key
 
 Implemented means repository changes or existing code cover the stated scope. Partial means more verification or implementation is needed. External requires hosting or account configuration. Review requires a decision or additional work. Not applicable means the integration is absent.
+
+See RELEASE_READINESS_PASS_2026-12-16.md for the latest verification and release blockers.

@@ -190,8 +190,8 @@ def verify_login_otp(payload: OtpVerifyRequest, db: Session = Depends(get_db)) -
         raise HTTPException(status_code=401, detail=INVALID_CODE_MESSAGE)
 
     set_tenant_scope(db, user.clinic_id, actor_user_id=user.id)
-    now = int(time.time())
     recipient_hash = _recipient_hash(payload.channel, contact)
+    # Serialize verification so a code can be consumed only once.
     challenge = db.scalar(
         select(EmailOtpChallenge)
         .where(
@@ -200,7 +200,9 @@ def verify_login_otp(payload: OtpVerifyRequest, db: Session = Depends(get_db)) -
             EmailOtpChallenge.consumed_at_epoch.is_(None),
         )
         .order_by(EmailOtpChallenge.created_at.desc())
+        .with_for_update()
     )
+    now = int(time.time())
     if challenge is None or challenge.expires_at_epoch <= now or challenge.attempts >= OTP_MAX_ATTEMPTS:
         if challenge is not None:
             challenge.consumed_at_epoch = now

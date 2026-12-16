@@ -91,6 +91,7 @@ def main():
             db.commit()
             if n == 1:
                 first_id = appointment.id
+                first_profile = profile.id
         first_clinic = clinics[0].id
     admin.dispose()
 
@@ -135,11 +136,14 @@ def main():
         assert client.get(path, headers=patient).status_code == 403
         assert client.post(path + "/generate-summary", headers=doctor,
                            json={"chief_complaint": "Fictional test complaint"}).status_code == 200
+        from verify_concurrency import run_booking_concurrency, run_otp_concurrency
+        run_booking_concurrency(client, first_clinic, first_profile, patient)
         assert client.patch("/api/v1/auth/me/password", headers=patient, json={
             "current_password": "FictionalPassword!123", "new_password": "NewFictionalPassword!456",
         }).status_code == 204
         assert client.get("/api/v1/auth/me", headers=patient).status_code == 401
-    print("PostgreSQL role, RLS, transaction isolation and HTTP authorization checks passed. AI provider mocked.")
+        run_otp_concurrency(client, first_clinic)
+    print("PostgreSQL role, RLS, authorization, concurrent booking and OTP checks passed. AI provider mocked.")
 
 
 if __name__ == "__main__":

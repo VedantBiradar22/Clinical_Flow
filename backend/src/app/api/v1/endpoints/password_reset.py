@@ -245,8 +245,6 @@ def complete_password_reset(
     if not _user_can_reset_password(user, payload.channel):
         raise HTTPException(status_code=400, detail=INVALID_CODE_MESSAGE)
 
-    now = int(time.time())
-
     if payload.channel == "phone":
         try:
             is_valid = verify_sms_otp(contact, payload.code)
@@ -259,6 +257,7 @@ def complete_password_reset(
 
     else:
         recipient_hash = _recipient_hash("email", contact)
+        # Keep verification and password replacement in one locked transaction.
         challenge = db.scalar(
             select(EmailOtpChallenge)
             .where(
@@ -267,7 +266,9 @@ def complete_password_reset(
                 EmailOtpChallenge.consumed_at_epoch.is_(None),
             )
             .order_by(EmailOtpChallenge.created_at.desc())
+            .with_for_update()
         )
+        now = int(time.time())
 
         if challenge is None:
             raise HTTPException(status_code=400, detail=INVALID_CODE_MESSAGE)
