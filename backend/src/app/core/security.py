@@ -18,10 +18,11 @@ def verify_password(password: str, hashed_password: str) -> bool:
     return password_hash.verify(password, hashed_password)
 
 
-def create_access_token(subject: str, clinic_id: str | None = None) -> str:
+def create_access_token(subject: str, clinic_id: str | None = None, token_version: int = 0) -> str:
     now = datetime.now(timezone.utc)
     payload = {
         "sub": subject,
+        "ver": token_version,
         "iat": now,
         "exp": now + timedelta(minutes=settings.access_token_expire_minutes),
     }

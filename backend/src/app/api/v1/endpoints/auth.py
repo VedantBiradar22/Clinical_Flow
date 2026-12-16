@@ -109,7 +109,8 @@ def get_current_user(
     # the source of scope; callers cannot choose a clinic in request data.
     set_tenant_scope(db, token_clinic_id)
     user = db.get(User, user_id)
-    if user is None or user.clinic_id != token_clinic_id or not user.is_active:
+    if (user is None or user.clinic_id != token_clinic_id or not user.is_active
+            or claims.get("ver", 0) != user.token_version):
         raise unauthorized
 
     clinic = db.get(Clinic, user.clinic_id)
@@ -208,7 +209,7 @@ def login(
     db.commit()
 
     return LoginResponse(
-        access_token=create_access_token(str(user.id), str(user.clinic_id)),
+        access_token=create_access_token(str(user.id), str(user.clinic_id), user.token_version),
         user=UserResponse.model_validate(user),
     )
 
@@ -250,6 +251,7 @@ def change_my_password(
         )
 
     current_user.hashed_password = hash_password(payload.new_password)
+    current_user.token_version += 1
     db.add(
         AuditEvent(
             clinic_id=current_user.clinic_id,

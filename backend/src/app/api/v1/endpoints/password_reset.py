@@ -216,7 +216,7 @@ def request_password_reset(
 
     except Exception:
         db.rollback()
-        logger.exception("Password reset code delivery or storage failed.")
+        logger.error("Password reset code delivery or storage failed.")
 
     return PasswordResetMessage(message=GENERIC_REQUEST_MESSAGE)
 
@@ -251,7 +251,7 @@ def complete_password_reset(
         try:
             is_valid = verify_sms_otp(contact, payload.code)
         except Exception:
-            logger.exception("Twilio Verify could not check the reset code.")
+            logger.error("Twilio Verify could not check the reset code.")
             is_valid = False
 
         if not is_valid:
@@ -292,8 +292,10 @@ def complete_password_reset(
 
         challenge.consumed_at_epoch = now
 
-    assert user is not None
+    if user is None:
+        raise HTTPException(status_code=400, detail=INVALID_CODE_MESSAGE)
     user.hashed_password = hash_password(payload.new_password)
+    user.token_version += 1
     db.commit()
 
     return PasswordResetMessage(

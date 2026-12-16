@@ -84,6 +84,14 @@ def test_http_login_tenant_access_and_ai_quota():
             assert response.status_code == 429
             assert "retry-after" in response.headers
             generate.assert_called_once()
+            changed = client.patch("/api/v1/auth/me/password", headers=patient_headers, json={
+                "current_password": "FictionalPassword!123", "new_password": "NewFictionalPassword!456",
+            })
+            assert changed.status_code == 204
+            assert client.get("/api/v1/auth/me", headers=patient_headers).status_code == 401
+            assert client.post("/api/v1/auth/login", json={
+                "identifier": "patient@example.test", "password": "NewFictionalPassword!456",
+            }).status_code == 200
     finally:
         app.dependency_overrides.pop(get_db, None)
         engine.dispose()

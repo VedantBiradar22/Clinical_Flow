@@ -84,6 +84,7 @@ def test_verified_patient_email_password_reset_is_one_time(auth_workspace):
         )
         db.refresh(user)
         assert verify_password("NewPassword!456", user.hashed_password)
+        assert user.token_version == 1
         assert not verify_password("InitialPassword!123", user.hashed_password)
 
         with pytest.raises(HTTPException) as replay:

@@ -18,7 +18,7 @@ Work on a feature branch with a separate database and test credentials. Producti
 
 1. Test the exact release branch against a separate PostgreSQL database with the intended runtime role. Check cross-clinic access, role permissions and login, booking, clinical notes and staff invitations.
 2. Verify database backup and restore to a separate branch, record rollback steps and confirm secrets and provider access. Record the current deployed commit.
-3. Run Alembic upgrade to head with the migration role on the intended database under a controlled release. The new API needs revision `d47c81e29a10` before it serves authentication or AI requests.
+3. Run Alembic upgrade to head with the migration role on the intended database under a controlled release. The new API needs revision `e81d7b4c902a` before serving requests.
 4. Deploy the API and frontend from the reviewed commit. Verify health, CORS, login, booking, note approval, Turnstile if enabled, and that logs contain no clinical text or secrets.
 5. Monitor error rates and rate-limit responses. Roll back application code if needed. Review migration compatibility before any database downgrade.
 
@@ -29,6 +29,20 @@ Work on a feature branch with a separate database and test credentials. Producti
 - Review privacy notice, retention, patient export/deletion, access recovery and privileged-account MFA with the clinic owner. These require product and operational decisions.
 - No file uploads, object storage or incoming webhooks are currently integrated. Apply type/size validation, private storage and signature verification before introducing them.
 - An independent security assessment and production-like load testing remain outstanding. A passing local test suite is not a security certification.
+
+## Database role verification
+
+The CI job `postgres-security` provisions a disposable PostgreSQL server and tests the grants in `backend/scripts/runtime_role_grants.sql`. It checks forced row isolation, restricted schema and audit access, login and cross-clinic API denial. The test script refuses non-local targets and nonempty databases.
+
+For staging, create `clinicflow_app` as a separate login with no privileged memberships or ownership. Keep its password in the secret manager. After migrations, review and run `runtime_role_grants.sql` as the owner. Existing grants and inherited permissions require separate inspection. Connect as the runtime role and run the read-only `check_runtime_role.sql`. Expect all role flags false, no privileged memberships, `can_create_in_public` false, all eight listed tables present with both RLS flags true, and audit update/delete false. Check table owners and inherited permissions before release. These steps have not been run against Neon.
+
+## Provider verification
+
+With separate staging credentials in a development or test configuration, run `python scripts/verify_live_provider.py --provider gemini --live` from `backend`. Select `groq`, `brevo` or `twilio` as appropriate. AI probes generate a fictional draft and may incur a small provider charge. Brevo and Twilio probes read account or service metadata without sending messages. Test actual email/SMS delivery with an authorized test recipient and Turnstile with a staging browser challenge separately. Never paste keys into chat or commit them.
+
+## Demo data safety
+
+The Neon demo seeder now requires `APP_ENV=test` and `DEMO_SEED_TARGET_SHA256` matching the SHA-256 of `direct-hostname/database`. Use it only on a disposable, independently verified Neon branch. The shared demo password is intentionally public and must never be used for production accounts.
 
 ## Adding a feature
 

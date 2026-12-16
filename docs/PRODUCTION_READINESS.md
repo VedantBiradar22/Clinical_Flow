@@ -4,7 +4,7 @@ This tracker adapts the supplied guides to ClinicFlow. Status describes reposito
 
 ## Security review
 
-1. **Row-level security** · Partial. PostgreSQL policies and ORM clinic scope exist. Verify with the actual non-bypass runtime role.
+1. **Row-level security** · Partial. Disposable PostgreSQL tests verify forced policies and a restricted role. Verify the actual Neon runtime role before release.
 2. **Authentication on API routes** · Partial. Protected routes use server dependencies. Public health, clinic directory and onboarding are intentional exceptions. Continue route review.
 3. **Never trust the frontend** · Implemented. The signed token and server role determine clinic scope.
 4. **Rate limiting** · Implemented. Shared counters limit auth and AI requests. Verify proxy identity in staging.
@@ -20,7 +20,7 @@ This tracker adapts the supplied guides to ClinicFlow. Status describes reposito
 14. **Hide admin pages** · Partial. API authorization protects admin data. Browser routes are public code and must never be the security boundary.
 15. **Vulnerable packages** · Implemented. npm audit and installed Python dependency advisory checks passed locally. Repeat in CI.
 16. **File upload types** · Not applicable. No upload endpoint exists. Validate types, size and content if added.
-17. **Independent security review** · Review. A code review and automated tests were performed here. An independent Claude or human assessment has not been performed.
+17. **Independent security review** · Review. Local code review fixed missing token revocation on password changes and resets, and removed exception traces from OTP logging. Bandit reported one low-severity finding for the intentionally public demo password. An independent assessment remains outstanding.
 18. **Security headers** · Implemented. API middleware and Cloudflare Pages headers were added. Verify deployed headers.
 19. **Webhook signatures** · Not applicable. No incoming webhooks exist. Verify signatures and replays before adding one.
 
@@ -82,7 +82,7 @@ This tracker adapts the supplied guides to ClinicFlow. Status describes reposito
 | 52. CORS | Implemented | Production allows explicit HTTPS origins and rejects regex configuration. |
 | 53. SSRF | Partial | External endpoints are fixed provider URLs. Review new URL inputs. |
 | 54. Password Hashing | Implemented | Password hashing uses pwdlib with its recommended configuration. |
-| 55. Session Expiry | Implemented | Access tokens have an expiry. Review session revocation needs. |
+| 55. Session Expiry | Implemented | Access tokens expire and password changes or resets invalidate older user tokens. |
 | 56. Token Rotation | Review | Document key rotation and session invalidation. |
 | 57. OAuth Scopes | Not applicable | No OAuth integration is present. |
 | 58. 2FA | Partial | Email code login is available. Enforce privileged MFA if required. |

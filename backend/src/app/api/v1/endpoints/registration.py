@@ -174,7 +174,7 @@ def _send_registration_code(
                 hashlib.sha256,
             ).hexdigest()
     except Exception:
-        logger.exception("Registration verification code could not be sent.")
+        logger.error("Registration verification code could not be sent.")
         return "delivery_failed"
 
     previous = db.scalars(
@@ -486,7 +486,7 @@ def verify_registration(
         try:
             is_valid = verify_sms_otp(contact, payload.code)
         except Exception:
-            logger.exception("Twilio Verify could not check the registration code.")
+            logger.error("Twilio Verify could not check the registration code.")
             is_valid = False
 
     if not is_valid:

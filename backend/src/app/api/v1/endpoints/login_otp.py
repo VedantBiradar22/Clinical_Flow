@@ -169,7 +169,7 @@ def request_login_otp(payload: OtpRequest, db: Session = Depends(get_db)) -> Otp
                 db.commit()
             except Exception:
                 db.rollback()
-                logger.exception("Login OTP delivery or challenge storage failed.")
+                logger.error("Login OTP delivery or challenge storage failed.")
     return OtpMessage(message=GENERIC_REQUEST_MESSAGE)
 
 
@@ -214,7 +214,7 @@ def verify_login_otp(payload: OtpVerifyRequest, db: Session = Depends(get_db)) -
             expected = _code_digest(challenge.id, recipient_hash, payload.code)
             is_valid = hmac.compare_digest(challenge.code_digest, expected)
     except Exception:
-        logger.exception("Login OTP verification provider failed.")
+        logger.error("Login OTP verification provider failed.")
         is_valid = False
 
     if not is_valid:
@@ -249,6 +249,6 @@ def verify_login_otp(payload: OtpVerifyRequest, db: Session = Depends(get_db)) -
     )
     db.commit()
     return LoginResponse(
-        access_token=create_access_token(str(user.id), str(user.clinic_id)),
+        access_token=create_access_token(str(user.id), str(user.clinic_id), user.token_version),
         user=UserResponse.model_validate(user),
     )

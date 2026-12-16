@@ -146,8 +146,8 @@ export default function ProfileSettingsPage() {
         method: 'PATCH',
         body: { current_password: currentPassword, new_password: newPassword },
       });
-      setPasswordMessage('Password updated successfully.');
-      event.currentTarget.reset();
+      clearAuthSession();
+      window.location.assign('?screen=login&passwordChanged=1');
     } catch (reason) {
       setPasswordMessage(reason.message);
     } finally {

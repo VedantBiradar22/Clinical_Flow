@@ -521,6 +521,9 @@ export default function LoginPage() {
           )}
 
           {loginAuthMode === 'otp' && <HumanVerification key={`login-${verificationAttempt}`} onToken={setVerificationToken} />}
+          {new URLSearchParams(window.location.search).get('passwordChanged') === '1' && (
+            <p className="auth-recovery-note" role="status">Password updated. Sign in again to continue.</p>
+          )}
           {errors.form && (
             <p className="form-alert" role="alert">
               {errors.form}

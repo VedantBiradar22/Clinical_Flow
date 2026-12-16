@@ -1,7 +1,7 @@
 """Atomic, database-backed fixed-window limits for expensive public endpoints."""
 import hashlib
 import hmac
-import random
+import secrets
 import time
 
 from sqlalchemy import case, delete
@@ -56,6 +56,6 @@ def consume_request(
         ).returning(table.c.count)
         count = connection.execute(statement).scalar_one()
         # Periodically remove old pseudonymous counters.
-        if random.randrange(1000) == 0:
+        if secrets.randbelow(1000) == 0:
             connection.execute(delete(table).where(table.c.window_start < now - 86400))
     return start + window_seconds - now if count > limit else 0
