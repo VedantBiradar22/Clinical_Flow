@@ -4,7 +4,7 @@ This tracker adapts the supplied guides to ClinicFlow. Status describes reposito
 
 ## Security review
 
-1. **Row-level security** · Partial. Disposable PostgreSQL tests verify forced policies and a restricted role. Verify the actual Neon runtime role before release.
+1. **Row-level security** · Partial. Disposable PostgreSQL tests verify forced policies and a restricted role. Neon metadata confirms forced RLS on all eight tables. Verify runtime identity and policy behavior in staging.
 2. **Authentication on API routes** · Partial. Protected routes use server dependencies. Public health, clinic directory and onboarding are intentional exceptions. Continue route review.
 3. **Never trust the frontend** · Implemented. The signed token and server role determine clinic scope.
 4. **Rate limiting** · Implemented. Shared counters limit auth and AI requests. Verify proxy identity in staging.
@@ -15,7 +15,7 @@ This tracker adapts the supplied guides to ClinicFlow. Status describes reposito
 9. **IDOR protection** · Partial. Tenant and role tests exist. Verify PostgreSQL policies and all object access paths in staging.
 10. **Production debug mode** · Implemented. Production disables API documentation and debug is not enabled.
 11. **CAPTCHA** · Partial. Optional Turnstile integration verifies tokens server-side. Configure and test real keys before enabling.
-12. **Admin action logging** · Implemented. Clinic and platform audit events exist. Verify retention and access controls.
+12. **Admin action logging** · Partial. Audit events exist. Live role metadata shows UPDATE and DELETE grants on audit tables. Apply the prepared restricted grants during release and verify retention.
 13. **Private storage** · Not applicable. No object storage integration is present. Keep any future buckets private.
 14. **Hide admin pages** · Partial. API authorization protects admin data. Browser routes are public code and must never be the security boundary.
 15. **Vulnerable packages** · Implemented. npm audit and installed Python dependency advisory checks passed locally. Repeat in CI.
