@@ -26,8 +26,14 @@ class Settings(BaseSettings):
     # Set CLINIC_TIMEZONE in .env before using booking.
     clinic_timezone: str = "UTC"
 
+    turnstile_enabled: bool = False
+    turnstile_site_key: str | None = None
+    turnstile_secret_key: SecretStr | None = None
+
     # Clinical note summaries are opt-in; select exactly one explicit provider.
     clinical_ai_enabled: bool = False
+    clinical_ai_daily_clinic_limit: int = 500
+    clinical_ai_daily_global_limit: int = 2000
     clinical_ai_provider: Literal["gemini", "groq"] = "gemini"
     gemini_api_key: SecretStr | None = None
     gemini_model: str = "gemini-3.1-flash-lite"
@@ -59,6 +65,7 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
         case_sensitive=False,
+        hide_input_in_errors=True,
     )
 
     @field_validator("otp_pepper")
@@ -78,11 +85,24 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_production_configuration(self) -> "Settings":
+        if self.clinical_ai_daily_clinic_limit < 1 or self.clinical_ai_daily_global_limit < 1:
+            raise ValueError("Clinical AI daily request limits must be positive.")
+        if self.turnstile_enabled and not (
+            (self.turnstile_site_key or "").strip()
+            and self.turnstile_secret_key
+            and self.turnstile_secret_key.get_secret_value().strip()
+        ):
+            raise ValueError("Enabled Turnstile requires a site key and secret key.")
         if self.app_env != "production":
             return self
 
-        if self.database_url.lower().startswith("sqlite:"):
-            raise ValueError("Production requires a persistent PostgreSQL database, not SQLite.")
+        from urllib.parse import parse_qs, urlsplit
+
+        database = urlsplit(self.database_url)
+        if database.scheme not in ("postgresql", "postgresql+psycopg"):
+            raise ValueError("Production requires a PostgreSQL database.")
+        if parse_qs(database.query).get("sslmode", [None])[0] not in ("require", "verify-ca", "verify-full"):
+            raise ValueError("Production PostgreSQL requires an explicit TLS sslmode.")
 
         origins = self.allowed_origins
         if not origins or any(
@@ -91,15 +111,18 @@ class Settings(BaseSettings):
         ):
             raise ValueError("Production CORS_ORIGINS must contain exact HTTPS origins only.")
 
+        for origin in [*origins, self.frontend_base_url]:
+            parsed = urlsplit(origin)
+            if (parsed.scheme != "https" or not parsed.hostname or parsed.username
+                    or parsed.password or parsed.path or parsed.query or parsed.fragment
+                    or "*" in origin):
+                raise ValueError("Production URLs must be exact HTTPS origins without paths.")
         if self.cors_origin_regex:
-            import re
-            try:
-                re.compile(self.cors_origin_regex)
-            except re.error as error:
-                raise ValueError("CORS_ORIGIN_REGEX must be a valid regular expression.") from error
-
-        if not self.frontend_base_url.lower().startswith("https://"):
-            raise ValueError("Production FRONTEND_BASE_URL must use HTTPS.")
+            raise ValueError("Remove CORS_ORIGIN_REGEX in production and use exact CORS_ORIGINS.")
+        if self.frontend_base_url not in origins:
+            raise ValueError("FRONTEND_BASE_URL must be included in CORS_ORIGINS.")
+        if len(self.jwt_secret.get_secret_value()) < 32 or self.jwt_algorithm != "HS256":
+            raise ValueError("Production requires a 32-character JWT secret and HS256.")
 
         if (
             self.brevo_api_key is None

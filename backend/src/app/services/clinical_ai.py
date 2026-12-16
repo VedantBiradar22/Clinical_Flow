@@ -102,7 +102,7 @@ def _generate_gemini(prompt: str) -> str:
             },
             json={
                 "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-                "generationConfig": {"temperature": 0.1},
+                "generationConfig": {"temperature": 0.1, "maxOutputTokens": 2048},
             },
             timeout=30.0,
         )
@@ -141,6 +141,7 @@ def _generate_groq(prompt: str) -> str:
                 "model": settings.groq_model,
                 "messages": [{"role": "user", "content": prompt}],
                 "temperature": 0.1,
+                "max_tokens": 2048,
             },
             timeout=30.0,
         )

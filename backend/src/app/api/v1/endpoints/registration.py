@@ -379,6 +379,14 @@ def register(
     return RegistrationMessage(message=GENERIC_MESSAGE)
 
 
+@router.get("/antibot", include_in_schema=False)
+def human_verification_config() -> dict:
+    return {
+        "enabled": settings.turnstile_enabled,
+        "site_key": settings.turnstile_site_key if settings.turnstile_enabled else None,
+    }
+
+
 @router.get("/clinics", response_model=list[PublicClinicResponse])
 def list_public_clinics(db: Session = Depends(get_db)) -> list[PublicClinicResponse]:
     rows = db.scalars(

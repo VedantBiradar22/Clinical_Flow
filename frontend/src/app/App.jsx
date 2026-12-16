@@ -87,6 +87,15 @@ function AuthenticatedScreen({ screen, children }) {
 
 export default function App() {
   const params = new URLSearchParams(window.location.search);
+  if (window.location.search && params.get('screen') !== 'landing') {
+    let robots = document.querySelector('meta[name="robots"]');
+    if (!robots) {
+      robots = document.createElement('meta');
+      robots.name = 'robots';
+      document.head.appendChild(robots);
+    }
+    robots.content = 'noindex, nofollow';
+  }
   if (params.has('design-system')) return <Suspense fallback={<div className="screen-loading" role="status">Loading ClinicFlow…</div>}><DesignSystemPage /></Suspense>;
   const screen = params.get('screen') || 'landing';
   const Screen = screens[screen] || LandingPage;

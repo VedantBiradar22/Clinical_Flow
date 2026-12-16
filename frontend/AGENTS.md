@@ -7,15 +7,15 @@ ClinicalAPP is a clinic appointment booking, queue management, and clinical note
 ## Stack
 
 - Frontend: React 19 + Vite 8 + plain CSS.
-- Backend: existing AWS-hosted backend; do not implement or change it in this UI-only phase.
-- Hosting: AWS, using the user's existing services once identified.
+- Backend: FastAPI and PostgreSQL, hosted on Render and Neon.
+- Hosting: Cloudflare Pages for the frontend.
 - Icons: local inline SVG components; do not add an icon dependency without asking.
 
 ## Rules
 
 - Keep the visual design aligned with `src/styles/tokens.css` and the supplied ClinicalAPP screenshots.
 - Build one screen increment at a time and reuse `src/components/ui/` and `src/components/layout/`.
-- Do not add backend behavior or call APIs until requested. Use only clearly fictional mock data in UI previews.
+- Keep API integration aligned with the backend contract. Use fictional data in UI previews.
 - Never put credentials or private keys in browser code. Only `VITE_` public configuration belongs in frontend environment files.
 - Ask before adding dependencies beyond the React/Vite app foundation.
 - For each screen, include loading, empty, error, and success states when the screen becomes data-driven; keep forms labeled and keyboard accessible.

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import AuthLayout from './AuthLayout.jsx';
+import HumanVerification, { verificationHeaders } from './HumanVerification.jsx';
 import Button from '../../components/ui/Button.jsx';
 import Field from '../../components/ui/Field.jsx';
 import Icon from '../../components/ui/Icon.jsx';
@@ -23,6 +24,12 @@ export default function RegisterPage() {
   const [message, setMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [verificationToken, setVerificationToken] = useState(null);
+  const [verificationAttempt, setVerificationAttempt] = useState(0);
+  function resetVerification() {
+    setVerificationToken(null);
+    setVerificationAttempt((value) => value + 1);
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -57,11 +64,16 @@ export default function RegisterPage() {
     setErrors(nextErrors);
     setMessage('');
     if (Object.keys(nextErrors).some((key) => nextErrors[key])) return;
+    if (verificationToken === null) {
+      setErrors({ form: 'Complete human verification first.' });
+      return;
+    }
 
     setIsSubmitting(true);
     try {
       const result = await apiRequest('/auth/register', {
         method: 'POST',
+        headers: verificationHeaders(verificationToken),
         body: {
           full_name: form.name.trim(),
           email: form.email.trim().toLowerCase(),
@@ -78,6 +90,7 @@ export default function RegisterPage() {
       setErrors({ form: error.message || 'We could not start registration. Check your details and try again.' });
     } finally {
       setIsSubmitting(false);
+      resetVerification();
     }
   }
 
@@ -105,12 +118,17 @@ export default function RegisterPage() {
   }
 
   async function resendCode() {
+    if (verificationToken === null) {
+      setErrors({ code: 'Complete human verification before requesting another code.' });
+      return;
+    }
     setIsSubmitting(true);
     setErrors({});
     try {
       const contact = form.channel === 'email' ? form.email.trim().toLowerCase() : normalizePhoneNumber(form.phone);
       const result = await apiRequest('/auth/registration/resend', {
         method: 'POST',
+        headers: verificationHeaders(verificationToken),
         body: { channel: form.channel, contact, clinic_slug: form.clinicSlug },
       });
       setMessage(result?.message || 'A new code was sent. Only the newest code works.');
@@ -118,6 +136,7 @@ export default function RegisterPage() {
       setErrors({ code: error.message || 'We could not resend the code. Please try again shortly.' });
     } finally {
       setIsSubmitting(false);
+      resetVerification();
     }
   }
 
@@ -157,6 +176,7 @@ export default function RegisterPage() {
             <label className="checkbox-line terms-line"><input type="checkbox" checked={form.terms} onChange={(event) => setValue('terms', event.target.checked)} /><span>I agree to the <a href="?screen=landing#terms">Terms of Service</a> and <a href="?screen=landing#privacy">Privacy Policy</a>.</span></label>
             {errors.terms && <p className="field__error" role="alert">{errors.terms}</p>}
           </div>
+          <HumanVerification key={`register-${verificationAttempt}`} onToken={setVerificationToken} />
           {errors.form && <p className="form-alert" role="alert">{errors.form}</p>}
           <Button type="submit" className="auth-submit" disabled={isSubmitting || clinicLoading || clinics.length === 0}>{isSubmitting ? 'Sending…' : 'Create Account'}</Button>
           <p className="auth-switch">Already have an account? <a href={`?screen=login${new URLSearchParams(window.location.search).get('next') === 'booking' ? '&next=booking' : ''}`}>Login</a></p>
@@ -167,6 +187,7 @@ export default function RegisterPage() {
           {message && <p className="inline-notice" role="status">{message}</p>}
           <Field id="registration-code" label="Six-digit verification code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))} error={errors.code} />
           <Button type="submit" className="auth-submit" disabled={isSubmitting}>{isSubmitting ? 'Verifying…' : 'Verify and Create Account'}</Button>
+          <HumanVerification key={`resend-${verificationAttempt}`} onToken={setVerificationToken} />
           <div className="auth-switch"><button className="text-button" type="button" onClick={resendCode} disabled={isSubmitting}>Resend code</button> · <button className="text-button" type="button" onClick={() => { setStage('register'); setMessage(''); setErrors({}); }}>Edit details</button></div>
         </form>
       )}
