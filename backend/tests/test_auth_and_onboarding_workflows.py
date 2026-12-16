@@ -106,6 +106,9 @@ def test_sms_password_reset_uses_twilio_verify_result(auth_workspace):
         password_reset.request_password_reset(
             password_reset.PasswordResetRequest(channel="phone", contact=user.phone_number), db,
         )
+        password_reset.request_password_reset(
+            password_reset.PasswordResetRequest(channel="phone", contact=user.phone_number), db,
+        )
         send_sms.assert_called_once_with(user.phone_number)
         password_reset.complete_password_reset(
             password_reset.PasswordResetComplete(

@@ -2,6 +2,7 @@
 import time
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
+from unittest.mock import patch
 from uuid import uuid4
 
 
@@ -70,6 +71,36 @@ def run_otp_concurrency(client, clinic_id):
     assert client.post("/api/v1/auth/login/otp/verify", json={
         "channel": "email", "contact": "doctor2@example.test", "code": code,
     }).status_code == 401, "Concurrent invalid attempts must exhaust the code"
+
+
+def run_delivery_concurrency(client):
+    from app.api.v1.endpoints import login_otp, password_reset, registration
+
+    def exercise(module, path, body, allowed_statuses):
+        barrier = Barrier(6)
+
+        def send_slowly(*_args):
+            time.sleep(0.25)
+
+        def request(_):
+            barrier.wait(timeout=15)
+            return client.post(path, json=body).status_code
+
+        with patch.object(module, "send_email_otp", side_effect=send_slowly) as send:
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                statuses = list(pool.map(request, range(6)))
+            assert all(status in allowed_statuses for status in statuses), statuses
+            assert send.call_count == 1, (path, send.call_count)
+
+    exercise(login_otp, "/api/v1/auth/login/otp/request",
+             {"channel": "email", "contact": "doctor2@example.test"}, {202})
+    exercise(password_reset, "/api/v1/auth/password-reset/request",
+             {"channel": "email", "contact": "doctor2@example.test"}, {200})
+    exercise(registration, "/api/v1/auth/register", {
+        "full_name": "Fictional Concurrent Patient", "email": "concurrent@example.test",
+        "phone_number": "+919876543298", "password": "FictionalPassword!123",
+        "clinic_slug": "test-clinic-1", "verification_channel": "email",
+    }, {202, 429})
 
 
 def run_booking_concurrency(client, clinic_id, doctor_id, patient_headers):

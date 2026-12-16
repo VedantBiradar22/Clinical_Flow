@@ -20,6 +20,7 @@ from app.db.session import get_db, set_auth_lookup, set_tenant_scope
 from app.models.audit_event import AuditEvent
 from app.models.otp_challenge import EmailOtpChallenge
 from app.models.user import User
+from app.services.otp_coordination import try_lock_otp_delivery
 from app.services.otp_delivery import send_email_otp, send_sms_otp, verify_sms_otp
 
 logger = logging.getLogger(__name__)
@@ -134,7 +135,7 @@ def request_login_otp(payload: OtpRequest, db: Session = Depends(get_db)) -> Otp
         now = int(time.time())
         recipient_hash = _recipient_hash(payload.channel, contact)
 
-        if not _send_is_rate_limited(db, recipient_hash, now):
+        if try_lock_otp_delivery(db, PURPOSE, recipient_hash) and not _send_is_rate_limited(db, recipient_hash, now):
             challenge_id = str(uuid4())
             email_code = f"{secrets.randbelow(1_000_000):06d}" if payload.channel == "email" else None
             try:

@@ -36,8 +36,8 @@ This tracker adapts the supplied guides to ClinicFlow. Status describes reposito
 | 6. Backups | External | Configure and verify Neon backup retention and separate copies. |
 | 7. Testing a Restore | External | Restore to a separate Neon branch and verify records. |
 | 8. Transactions | Implemented | SQLAlchemy transactions wrap multi-step writes. Test critical failure paths. |
-| 9. Race Conditions | Partial | PostgreSQL tests verify concurrent booking and email-code redemption. Concurrent code delivery still needs review. |
-| 10. Row Locking | Partial | Email-code verification and queue transitions use row locks. Review other concurrent mutations as features change. |
+| 9. Race Conditions | Partial | PostgreSQL tests verify concurrent booking, email-code redemption and simultaneous code delivery. Review other concurrent mutations as features change. |
+| 10. Row Locking | Partial | Email-code verification and queue transitions use row locks. OTP delivery uses transaction-level advisory locks. |
 | 11. Unique Constraints | Implemented | Model and migration constraints exist. Review booking uniqueness under concurrency. |
 | 12. Foreign Keys | Implemented | Foreign keys link clinic-owned records. |
 | 13. Soft Deletes | Review | Define retention and deletion policy before adding soft deletes. |

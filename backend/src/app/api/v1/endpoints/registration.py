@@ -23,6 +23,7 @@ from app.models.otp_challenge import EmailOtpChallenge
 from app.models.pending_registration import PendingRegistration
 from app.models.user import User, UserRole
 from app.models.clinic import Clinic
+from app.services.otp_coordination import try_lock_otp_delivery
 from app.services.otp_delivery import send_email_otp, send_sms_otp, verify_sms_otp
 
 logger = logging.getLogger(__name__)
@@ -153,7 +154,7 @@ def _send_registration_code(
     # Each registration route sets tenant scope after resolving its clinic.
     recipient_hash = _recipient_hash(channel, contact)
 
-    if _is_rate_limited(db, recipient_hash, now):
+    if not try_lock_otp_delivery(db, PURPOSE, recipient_hash) or _is_rate_limited(db, recipient_hash, now):
         return "rate_limited"
 
     challenge_id = str(uuid4())
@@ -331,6 +332,14 @@ def register(
     # Pending registrations are always scoped to the selected active clinic.
     set_tenant_scope(db, clinic.id)
 
+    # Pending rows match either contact, even when verification uses only one.
+    # Lock both before replacing a row so requests using different channels
+    # cannot delete each other's pending registration.
+    for recipient_hash in sorted((_recipient_hash("email", email), _recipient_hash("phone", phone_number))):
+        if not try_lock_otp_delivery(db, PURPOSE, recipient_hash):
+            raise HTTPException(status_code=429, detail="Please wait 60 seconds before requesting another code.",
+                                headers={"Retry-After": "60"})
+
     expired_or_duplicate = db.scalars(
         select(PendingRegistration).where(
             PendingRegistration.clinic_id == clinic.id,
@@ -431,6 +440,9 @@ def resend_registration_code(
     set_tenant_scope(db, clinic.id)
     contact = _normalize_contact(payload.channel, payload.contact)
     now = int(time.time())
+    if not try_lock_otp_delivery(db, PURPOSE, _recipient_hash(payload.channel, contact)):
+        raise HTTPException(status_code=429, detail="Please wait 60 seconds before requesting another code.",
+                            headers={"Retry-After": "60"})
     pending = _find_pending(db, payload.channel, contact, now)
 
     if pending is None:

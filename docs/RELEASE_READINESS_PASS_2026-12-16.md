@@ -5,9 +5,11 @@
 - Reviewed the three supplied guides against the existing readiness tracker. The tracker records the 19 security items, 103 production checks, launch guide and SaaS layers.
 - PostgreSQL 17.12 tests exercised the restricted runtime role, tenant isolation, audit permissions and HTTP authorization. Six simultaneous requests for one appointment produced one booking and five conflicts.
 - Email login, password reset and registration codes now lock their challenge during verification. Concurrent tests confirmed one successful redemption and that invalid attempts exhaust the code.
+- PostgreSQL tests also confirmed that six simultaneous code requests trigger one mocked delivery per purpose. SMS password reset requests now share the resend cooldown.
 - A local pg_dump/pg_restore drill restored 14 tables with matching contents and row-security flags. Ownership and grants were excluded and require separate verification.
 - Backend regression tests passed. Python and npm dependency advisory checks reported no findings at the time of the check.
 - The browser smoke test uses a fictional local database and a stubbed AI provider. Fast 3G passes locally with simulated API responses. Slow 3G remains above two seconds.
+- A fresh Slow 3G trace measured 3.16–4.39 seconds across 11 key screens at 400 kbps and 400 ms latency. The compressed startup JavaScript was about 72 KB. The two-second target remains open for this profile.
 
 ## Before release
 

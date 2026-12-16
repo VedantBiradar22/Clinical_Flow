@@ -19,6 +19,7 @@ from app.core.security import hash_password
 from app.db.session import get_db, set_auth_lookup, set_tenant_scope
 from app.models.otp_challenge import EmailOtpChallenge
 from app.models.user import User
+from app.services.otp_coordination import try_lock_otp_delivery
 from app.services.otp_delivery import (
     send_email_otp,
     send_sms_otp,
@@ -32,7 +33,7 @@ router = APIRouter(prefix="/auth", tags=["Authentication"])
 RESET_PURPOSE = "password_reset"
 OTP_TTL_SECONDS = 10 * 60
 OTP_RESEND_COOLDOWN_SECONDS = 60
-OTP_MAX_EMAIL_SENDS_PER_HOUR = 5
+OTP_MAX_SENDS_PER_HOUR = 5
 OTP_MAX_ATTEMPTS = 5
 
 EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -127,7 +128,7 @@ def _created_at_epoch(value: datetime) -> int:
     return int(value.timestamp())
 
 
-def _email_send_is_rate_limited(
+def _send_is_rate_limited(
     db: Session,
     recipient_hash: str,
     now: int,
@@ -139,7 +140,7 @@ def _email_send_is_rate_limited(
             EmailOtpChallenge.purpose == RESET_PURPOSE,
         )
         .order_by(EmailOtpChallenge.created_at.desc())
-        .limit(OTP_MAX_EMAIL_SENDS_PER_HOUR)
+        .limit(OTP_MAX_SENDS_PER_HOUR)
     ).all()
 
     epochs = [_created_at_epoch(item.created_at) for item in recent]
@@ -148,7 +149,7 @@ def _email_send_is_rate_limited(
         return True
 
     sends_in_last_hour = sum(now - created_at < 3600 for created_at in epochs)
-    return sends_in_last_hour >= OTP_MAX_EMAIL_SENDS_PER_HOUR
+    return sends_in_last_hour >= OTP_MAX_SENDS_PER_HOUR
 
 
 @router.post(
@@ -176,20 +177,20 @@ def request_password_reset(
         return PasswordResetMessage(message=GENERIC_REQUEST_MESSAGE)
 
     try:
-        if payload.channel == "phone":
-            send_sms_otp(contact)
-            return PasswordResetMessage(message=GENERIC_REQUEST_MESSAGE)
-
         now = int(time.time())
-        recipient_hash = _recipient_hash("email", contact)
+        recipient_hash = _recipient_hash(payload.channel, contact)
 
-        if _email_send_is_rate_limited(db, recipient_hash, now):
+        if not try_lock_otp_delivery(db, RESET_PURPOSE, recipient_hash) or _send_is_rate_limited(db, recipient_hash, now):
             return PasswordResetMessage(message=GENERIC_REQUEST_MESSAGE)
 
-        code = f"{secrets.randbelow(1_000_000):06d}"
         challenge_id = str(uuid4())
-
-        send_email_otp(contact, code)
+        if payload.channel == "email":
+            code = f"{secrets.randbelow(1_000_000):06d}"
+            send_email_otp(contact, code)
+            digest = _code_digest(challenge_id, recipient_hash, code)
+        else:
+            send_sms_otp(contact)
+            digest = hmac.new(_pepper(), secrets.token_bytes(32), hashlib.sha256).hexdigest()
 
         open_challenges = db.scalars(
             select(EmailOtpChallenge).where(
@@ -207,7 +208,7 @@ def request_password_reset(
                 id=challenge_id,
                 recipient_hash=recipient_hash,
                 purpose=RESET_PURPOSE,
-                code_digest=_code_digest(challenge_id, recipient_hash, code),
+                code_digest=digest,
                 expires_at_epoch=now + OTP_TTL_SECONDS,
                 attempts=0,
             )
