@@ -40,3 +40,32 @@ tests separately, then verify role workflows on staging with fictional users.
 
 Record the commit, migration revision, role checks and results before release.
 Keep the production deployment unchanged until the release review is complete.
+
+## Render staging blueprint
+
+The separate `render-staging.yaml` defines only `clinicflow-api-staging`.
+In Render create a **new** Blueprint from the development branch
+`codex/security-hardening` and select `render-staging.yaml` as its file path.
+Do not sync the existing production Blueprint with this file. Render generates
+new JWT and OTP secrets. Supply the restricted staging Neon role URL and
+staging Brevo credentials in the secret prompts. Keep the migration owner URL
+out of the running service. The blueprint disables clinical AI and SMS until
+separate provider credentials are configured.
+
+Before starting the API, run Alembic against the staging database using
+`MIGRATION_DATABASE_URL` in a trusted local process, then apply
+`scripts/runtime_role_grants.sql` as the staging owner. Create the restricted
+`clinicflow_app` login separately and check its memberships and privileges
+with `scripts/check_runtime_role.sql`. Never use the production database URL.
+The running API must use the restricted login and TLS. Do not commit URLs or
+passwords.
+
+## Cloudflare staging Pages
+
+Create a separate Pages project named `clinicflow-staging` connected to the
+same repository. Set its production branch to `codex/security-hardening`, root
+directory to `frontend`, build command to `npm run build:staging`, and output
+directory to `dist-staging`. Set `VITE_API_BASE_URL` to the actual staging
+Render origin followed by `/api/v1`. Match the exact resulting Pages origin
+in the staging Render CORS and frontend URL settings before testing. Leave the
+existing production Pages project unchanged.
