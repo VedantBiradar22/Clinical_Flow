@@ -4,6 +4,9 @@
 
 Work on a feature branch with a separate database and test credentials. Production is the Render API, Neon database and Cloudflare Pages site. Do not point local seeds or tests at production. Use fictional patient records in tests.
 
+See [Staging verification](STAGING_VERIFICATION.md) for the isolated frontend
+build and read-only staging checks.
+
 ## Configuration
 
 - Set `APP_ENV=production`, an explicit comma-separated `CORS_ORIGINS` list and an HTTPS `FRONTEND_BASE_URL` included in that list. Remove `CORS_ORIGIN_REGEX` from Render production settings. Preview sites need a separate API and database.

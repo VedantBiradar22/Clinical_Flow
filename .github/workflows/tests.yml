@@ -84,5 +84,9 @@ jobs:
       - run: npm audit --audit-level=high
       - run: npm test
       - run: npm run build
+      - name: Verify isolated staging build
+        env:
+          VITE_API_BASE_URL: https://clinicflow-api-staging.onrender.com/api/v1
+        run: npm run build:staging
       - name: Check key screens on emulated Fast 3G
         run: npm run benchmark:3g
