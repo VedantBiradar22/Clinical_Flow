@@ -62,6 +62,21 @@ def _as_utc(value: datetime) -> datetime:
     return value.astimezone(timezone.utc)
 
 
+def _occupied_intervals(db: Session, doctor_id: UUID, start: datetime, end: datetime) -> list[tuple[datetime, datetime]]:
+    # Bookable periods are at most four hours. Include the preceding day for
+    # appointments that cross midnight after a schedule change.
+    rows = db.execute(select(Appointment.appointment_at_utc, Appointment.duration_minutes).where(
+        Appointment.doctor_profile_id == doctor_id,
+        Appointment.appointment_at_utc >= start - timedelta(days=1),
+        Appointment.appointment_at_utc < end,
+    )).all()
+    return [(_as_utc(at), _as_utc(at) + timedelta(minutes=minutes)) for at, minutes in rows]
+
+
+def _overlaps(start: datetime, end: datetime, occupied: list[tuple[datetime, datetime]]) -> bool:
+    return any(start < booked_end and booked_start < end for booked_start, booked_end in occupied)
+
+
 def _require_patient(user: User) -> None:
     if user.role != UserRole.PATIENT:
         raise HTTPException(
@@ -197,15 +212,7 @@ def list_available_slots(
     utc_day_start = local_day_start.astimezone(timezone.utc)
     utc_next_day_start = next_local_day_start.astimezone(timezone.utc)
 
-    existing_times = db.scalars(
-        select(Appointment.appointment_at_utc).where(
-            Appointment.doctor_profile_id == doctor_profile_id,
-            Appointment.appointment_at_utc >= utc_day_start,
-            Appointment.appointment_at_utc < utc_next_day_start,
-        )
-    ).all()
-
-    booked = {_as_utc(value) for value in existing_times}
+    occupied = _occupied_intervals(db, doctor_profile_id, utc_day_start, utc_next_day_start)
 
     schedules = db.scalars(
         select(DoctorAvailability).where(
@@ -231,7 +238,8 @@ def list_available_slots(
         while cursor + timedelta(minutes=schedule.slot_minutes) <= local_end:
             start_utc = cursor.astimezone(timezone.utc)
 
-            if start_utc > now_utc and start_utc not in booked:
+            end_utc = start_utc + timedelta(minutes=schedule.slot_minutes)
+            if start_utc > now_utc and not _overlaps(start_utc, end_utc, occupied):
                 slots_by_utc[start_utc] = AvailableSlot(
                     starts_at_utc=start_utc,
                     local_time=cursor.strftime("%I:%M %p"),
@@ -277,6 +285,7 @@ def book_appointment(
             User.is_active.is_(True),
             User.role == UserRole.DOCTOR,
         )
+        .with_for_update(of=DoctorProfile)
     ).first()
 
     if result is None:
@@ -296,14 +305,9 @@ def book_appointment(
             detail="The selected time is not in this doctor's availability.",
         )
 
-    existing_appointment = db.scalar(
-        select(Appointment.id).where(
-            Appointment.doctor_profile_id == doctor_profile.id,
-            Appointment.appointment_at_utc == appointment_at_utc,
-        )
-    )
-
-    if existing_appointment is not None:
+    end_utc = appointment_at_utc + timedelta(minutes=duration)
+    occupied = _occupied_intervals(db, doctor_profile.id, appointment_at_utc, end_utc)
+    if _overlaps(appointment_at_utc, end_utc, occupied):
         raise HTTPException(
             status_code=409,
             detail="That appointment slot is no longer available.",
