@@ -1,4 +1,5 @@
 import '../../styles/admin.css';
+import { formatConsultationFee } from '../../lib/consultationFee.js';
 import { useEffect, useMemo, useState } from 'react';
 import DashboardLayout from '../../components/layout/DashboardLayout.jsx';
 import Badge from '../../components/ui/Badge.jsx';
@@ -226,7 +227,7 @@ export default function DoctorDirectoryPage() {
       </span>,
       doctor.specialty,
       `${doctor.experience} years`,
-      `$${Number(doctor.fee).toFixed(2)}`,
+      formatConsultationFee(doctor.fee),
       <Badge key={`${doctor.id}-status`} tone={doctor.status === 'Active' ? 'success' : 'neutral'} dot>{doctor.status}</Badge>,
       <Button key={`${doctor.id}-action`} size="small" variant="secondary" onClick={() => setSelected(doctor)}>{canManage ? 'Manage' : 'View'}</Button>,
     ],
@@ -287,7 +288,7 @@ export default function DoctorDirectoryPage() {
           <div className="form-grid form-grid--two">
             <Field id="doctor-specialty" label="Specialty" value={draft.specialty} onChange={(event) => updateDraft('specialty', event.target.value)} maxLength={100} placeholder="General Medicine" required />
             <Field id="doctor-experience" label="Experience (years)" type="number" min="0" max="80" value={draft.experience} onChange={(event) => updateDraft('experience', event.target.value)} required />
-            <Field id="doctor-fee" label="Consultation fee (USD)" type="number" min="0" step="0.01" value={draft.fee} onChange={(event) => updateDraft('fee', event.target.value)} required />
+            <Field id="doctor-fee" label="Consultation fee (INR)" type="number" min="0" step="0.01" value={draft.fee} onChange={(event) => updateDraft('fee', event.target.value)} required />
             {!demoMode && <Field id="doctor-temp-password" label="Temporary password (12+ characters)" type="password" minLength={12} autoComplete="new-password" value={draft.password} onChange={(event) => updateDraft('password', event.target.value)} required />}
           </div>
           {!demoMode && <>
@@ -311,7 +312,7 @@ export default function DoctorDirectoryPage() {
       <Modal open={Boolean(selected)} title="Doctor profile" onClose={() => setSelected(null)}>
         {selected && <div className="doctor-detail">
           <div className="doctor-detail__identity"><span className="doctor-directory-avatar doctor-directory-avatar--large">{initials(selected.name)}</span><div><h3>{selected.name}</h3><Badge tone={selected.status === 'Active' ? 'success' : 'neutral'} dot>{selected.status}</Badge></div></div>
-          <dl><div><dt>Specialty</dt><dd>{selected.specialty}</dd></div><div><dt>Experience</dt><dd>{selected.experience} years</dd></div><div><dt>Email</dt><dd>{selected.email}</dd></div><div><dt>Phone</dt><dd>{selected.phone}</dd></div><div><dt>Consultation fee</dt><dd>${Number(selected.fee).toFixed(2)}</dd></div></dl>
+          <dl><div><dt>Specialty</dt><dd>{selected.specialty}</dd></div><div><dt>Experience</dt><dd>{selected.experience} years</dd></div><div><dt>Email</dt><dd>{selected.email}</dd></div><div><dt>Phone</dt><dd>{selected.phone}</dd></div><div><dt>Consultation fee</dt><dd>{formatConsultationFee(selected.fee)}</dd></div></dl>
           {canManage && <Button variant="secondary" onClick={() => changeStatus(selected)}>{selected.status === 'Active' ? 'Deactivate account' : 'Activate account'}</Button>}
         </div>}
       </Modal>

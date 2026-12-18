@@ -214,7 +214,7 @@ class TenantIsolationTests(unittest.TestCase):
         import hashlib
         digest = hashlib.sha256((settings.otp_pepper.get_secret_value() + token).encode()).hexdigest()
         with self.SessionLocal() as db:
-            clinic = Clinic(id=clinic_id, name="Pending Clinic", slug=f"pending-{clinic_id.hex[:8]}", timezone="Asia/Kolkata", is_active=False, status="pending")
+            clinic = Clinic(id=clinic_id, name="Pending Clinic", slug=f"pending-{clinic_id.hex[:8]}", timezone="Asia/Kolkata", owner_email="owner@pending.test", is_active=False, status="pending")
             db.add(clinic)
             db.commit()
             set_tenant_scope(db, clinic_id)

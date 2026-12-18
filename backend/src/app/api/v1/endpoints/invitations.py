@@ -131,6 +131,16 @@ def accept_invitation(payload: InvitationAcceptRequest, db: Session = Depends(ge
         raise HTTPException(status_code=400, detail="This invitation has an invalid role.") from exc
     if not PHONE_RE.fullmatch(payload.phone_number.strip()):
         raise HTTPException(status_code=422, detail="Use international phone format, for example +919876543210.")
+    clinic = db.get(Clinic, invitation.clinic_id, with_for_update=True)
+    if clinic is None:
+        raise HTTPException(status_code=404, detail="The clinic for this invitation was not found.")
+    if clinic.status == "inactive" or (clinic.status == "active" and not clinic.is_active):
+        raise HTTPException(status_code=403, detail="This clinic is inactive. Contact the platform administrator.")
+    if clinic.status == "pending" and not (
+        role == UserRole.ADMIN and clinic.owner_email
+        and invitation.email.lower() == clinic.owner_email.lower()
+    ):
+        raise HTTPException(status_code=403, detail="The clinic owner must complete setup first.")
     if role == UserRole.DOCTOR and not (payload.specialization or "").strip():
         raise HTTPException(status_code=422, detail="Enter the doctor's specialization.")
 
@@ -160,8 +170,7 @@ def accept_invitation(payload: InvitationAcceptRequest, db: Session = Depends(ge
     # SQLAlchemy does not infer ORM unit-of-work ordering from scalar IDs alone.
     db.flush()
     invitation.accepted_at = datetime.now(timezone.utc)
-    clinic = db.get(Clinic, clinic_id)
-    if role == UserRole.ADMIN and clinic is not None:
+    if clinic.status == "pending" and role == UserRole.ADMIN:
         clinic.is_active = True
         clinic.status = "active"
     db.add(AuditEvent(

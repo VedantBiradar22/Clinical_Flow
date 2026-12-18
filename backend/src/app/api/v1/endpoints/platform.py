@@ -76,7 +76,7 @@ class ClinicCreateRequest(BaseModel):
 
 class ClinicStatusRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    status: str = Field(pattern="^(active|inactive)$")
+    status: str = Field(pattern="^(active|inactive|pending)$")
 
 
 class ClinicDirectoryItem(BaseModel):
@@ -94,6 +94,7 @@ class ClinicDirectoryItem(BaseModel):
     patient_count: int
     created_at: datetime
     invitation_sent: bool | None = None
+    owner_setup_pending: bool = False
 
 
 class ClinicDirectoryPage(BaseModel):
@@ -205,6 +206,11 @@ def list_platform_clinics(
         .where(User.clinic_id.in_(clinic_ids), User.role == UserRole.PATIENT)
         .group_by(User.clinic_id)
     ).all()) if clinic_ids else {}
+    owner_invites = db.execute(select(
+        ClinicInvitation.clinic_id, ClinicInvitation.email, ClinicInvitation.accepted_at,
+    ).where(ClinicInvitation.clinic_id.in_(clinic_ids), ClinicInvitation.role == UserRole.ADMIN.value)).all() if clinic_ids else []
+    pending_owners = {(cid, email.lower()) for cid, email, accepted in owner_invites if accepted is None}
+    accepted_owners = {(cid, email.lower()) for cid, email, accepted in owner_invites if accepted is not None}
     return ClinicDirectoryPage(
         items=[ClinicDirectoryItem(
             id=clinic.id, name=clinic.name, slug=clinic.slug,
@@ -213,6 +219,8 @@ def list_platform_clinics(
             owner_email=clinic.owner_email, timezone=clinic.timezone,
             status=clinic.status, doctor_count=doctors.get(clinic.id, 0),
             patient_count=patients.get(clinic.id, 0), created_at=clinic.created_at,
+            owner_setup_pending=clinic.status == "pending" or bool(clinic.owner_email and
+                (clinic.id, clinic.owner_email.lower()) in pending_owners - accepted_owners),
         ) for clinic in clinics],
         total=total, limit=limit, offset=offset,
         stats={"total": sum(status_counts.values()), "active": status_counts.get("active", 0), "pending": status_counts.get("pending", 0), "inactive": status_counts.get("inactive", 0)},
@@ -289,7 +297,7 @@ def create_platform_clinic(
         state=clinic.state, phone_number=clinic.phone_number,
         owner_email=clinic.owner_email, timezone=clinic.timezone,
         status=clinic.status, doctor_count=0, patient_count=0, created_at=clinic.created_at,
-        invitation_sent=invite_sent,
+        invitation_sent=invite_sent, owner_setup_pending=True,
     )
 
 
@@ -301,9 +309,21 @@ def update_platform_clinic_status(
     _admin: PlatformAdmin = Depends(get_current_platform_admin),
 ) -> ClinicDirectoryItem:
     set_platform_scope(db, True)
-    clinic = db.get(Clinic, clinic_id)
+    clinic = db.get(Clinic, clinic_id, with_for_update=True)
     if clinic is None:
         raise HTTPException(status_code=404, detail="Clinic not found.")
+    invitations = []
+    if clinic.owner_email:
+        invitations = db.scalars(select(ClinicInvitation).where(
+            ClinicInvitation.clinic_id == clinic.id,
+            func.lower(ClinicInvitation.email) == clinic.owner_email.lower(),
+            ClinicInvitation.role == UserRole.ADMIN.value,
+        )).all()
+    owner_pending = bool(invitations and not any(invite.accepted_at for invite in invitations))
+    if payload.status == "active" and (clinic.status == "pending" or owner_pending):
+        raise HTTPException(status_code=409, detail="The clinic owner must accept the invitation first.")
+    if payload.status == "pending" and not (clinic.status == "inactive" and owner_pending):
+        raise HTTPException(status_code=409, detail="Only an inactive clinic awaiting owner setup can resume onboarding.")
     clinic.status = payload.status
     clinic.is_active = payload.status == "active"
     db.add(PlatformAuditEvent(
@@ -318,4 +338,5 @@ def update_platform_clinic_status(
         state=clinic.state, phone_number=clinic.phone_number,
         owner_email=clinic.owner_email, timezone=clinic.timezone,
         status=clinic.status, doctor_count=0, patient_count=0, created_at=clinic.created_at,
+        owner_setup_pending=clinic.status == "pending" or owner_pending,
     )
