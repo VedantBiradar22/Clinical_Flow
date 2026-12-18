@@ -121,12 +121,12 @@ class HttpSecurityMiddleware:
                         subject_limit = (identifier, "login-account", 15)
                 except (ValueError, AttributeError, UnicodeError):
                     pass
-            elif limit and limit[0] == "clinical-ai":
+            elif limit and limit[0] in ("clinical-ai", "appointment-change"):
                 auth = dict(scope.get("headers", [])).get(b"authorization", b"").decode("latin-1")
                 if auth.lower().startswith("bearer "):
                     try:
                         claims = decode_access_token(auth[7:])
-                        subject_limit = (str(claims["sub"]), "clinical-ai-user", 30)
+                        subject_limit = (str(claims["sub"]), limit[0] + "-user", 30 if limit[0] == "clinical-ai" else 20)
                     except (jwt.InvalidTokenError, KeyError, ValueError, TypeError):
                         pass
             if subject_limit:

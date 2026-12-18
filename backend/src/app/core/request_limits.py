@@ -1,6 +1,7 @@
 """Atomic, database-backed fixed-window limits for expensive public endpoints."""
 import hashlib
 import hmac
+import re
 import secrets
 import time
 
@@ -16,6 +17,9 @@ WINDOW_SECONDS = 60
 
 
 def limit_for_request(method: str, path: str) -> tuple[str, int] | None:
+    if ((method == "POST" and re.fullmatch(r"/api/v1/appointments/[0-9a-fA-F-]{36}/cancel", path))
+            or (method == "PATCH" and re.fullmatch(r"/api/v1/appointments/[0-9a-fA-F-]{36}/reschedule", path))):
+        return "appointment-change", 120
     if method != "POST":
         return None
     if path in ("/api/v1/auth/login", "/api/v1/platform/auth/login"):

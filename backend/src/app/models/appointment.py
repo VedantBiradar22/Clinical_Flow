@@ -17,6 +17,7 @@ from sqlalchemy import (
     UniqueConstraint,
     Uuid,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -39,10 +40,11 @@ class Appointment(TenantScoped, Base):
     __tablename__ = "appointments"
 
     __table_args__ = (
-        UniqueConstraint(
-            "doctor_profile_id",
-            "appointment_at_utc",
-            name="uq_appointment_doctor_slot",
+        Index(
+            "uq_appointment_active_doctor_slot", "doctor_profile_id", "appointment_at_utc",
+            unique=True,
+            postgresql_where=text("status <> 'cancelled'"),
+            sqlite_where=text("status <> 'cancelled'"),
         ),
         UniqueConstraint("clinic_id", "id", name="uq_appointments_clinic_id"),
         ForeignKeyConstraint(

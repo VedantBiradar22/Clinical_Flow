@@ -130,3 +130,37 @@ def run_booking_concurrency(client, clinic_id, doctor_id, patient_headers):
     with ThreadPoolExecutor(max_workers=6) as pool:
         statuses = list(pool.map(request, range(6)))
     assert sorted(statuses) == [201, 409, 409, 409, 409, 409], statuses
+
+
+def run_appointment_change_concurrency(client, doctor_id, patient_headers):
+    from datetime import datetime, time as clock_time, timedelta, timezone
+
+    day = (datetime.now(timezone.utc) + timedelta(days=1)).date()
+    original = datetime.combine(day, clock_time(10), tzinfo=timezone.utc)
+    target = original + timedelta(minutes=30)
+    visits = client.get("/api/v1/appointments/me", headers=patient_headers).json()
+    visit = next(item for item in visits if item["doctor_profile_id"] == str(doctor_id)
+                 and datetime.fromisoformat(item["appointment_at_utc"]) == original)
+    barrier = Barrier(2)
+
+    def request(kind):
+        barrier.wait(timeout=15)
+        if kind == "reschedule":
+            return client.patch(f"/api/v1/appointments/{visit['id']}/reschedule", headers=patient_headers,
+                                json={"appointment_at_utc": target.isoformat()}).status_code
+        return client.post("/api/v1/appointments", headers=patient_headers, json={
+            "doctor_profile_id": str(doctor_id), "appointment_at_utc": target.isoformat(),
+            "reason": "Fictional concurrent appointment change",
+        }).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        rescheduled, booked = list(pool.map(request, ("reschedule", "book")))
+    assert (rescheduled, booked) in ((200, 409), (409, 201)), (rescheduled, booked)
+    response = client.post(f"/api/v1/appointments/{visit['id']}/cancel", headers=patient_headers)
+    assert response.status_code == 200, response.status_code
+    released = response.json()["appointment_at_utc"]
+    response = client.post("/api/v1/appointments", headers=patient_headers, json={
+        "doctor_profile_id": str(doctor_id), "appointment_at_utc": released,
+        "reason": "Fictional rebooking after cancellation",
+    })
+    assert response.status_code == 201, response.status_code

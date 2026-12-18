@@ -136,8 +136,10 @@ def main():
         assert client.get(path, headers=patient).status_code == 403
         assert client.post(path + "/generate-summary", headers=doctor,
                            json={"chief_complaint": "Fictional test complaint"}).status_code == 200
-        from verify_concurrency import run_booking_concurrency, run_delivery_concurrency, run_otp_concurrency
+        from verify_concurrency import (run_appointment_change_concurrency, run_booking_concurrency,
+                                        run_delivery_concurrency, run_otp_concurrency)
         run_booking_concurrency(client, first_clinic, first_profile, patient)
+        run_appointment_change_concurrency(client, first_profile, patient)
         run_delivery_concurrency(client)
         assert client.patch("/api/v1/auth/me/password", headers=patient, json={
             "current_password": "FictionalPassword!123", "new_password": "NewFictionalPassword!456",

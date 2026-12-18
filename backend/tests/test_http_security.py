@@ -34,6 +34,8 @@ def test_only_sensitive_routes_are_limited():
     assert limit_for_request("POST", "/api/v1/auth/login") == ("login", 300)
     assert limit_for_request("POST", "/api/v1/appointments/id/clinical-note/generate-summary") == ("clinical-ai", 120)
     assert limit_for_request("GET", "/api/v1/health") is None
+    assert limit_for_request("POST", "/api/v1/appointments/12345678-1234-1234-1234-123456789abc/cancel") == ("appointment-change", 120)
+    assert limit_for_request("PATCH", "/api/v1/appointments/12345678-1234-1234-1234-123456789abc/reschedule") == ("appointment-change", 120)
 
 
 def test_http_limits_headers_and_fail_closed(limits_db):

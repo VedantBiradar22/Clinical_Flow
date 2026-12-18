@@ -21,7 +21,7 @@ build and read-only staging checks.
 
 1. Test the exact release branch against a separate PostgreSQL database with the intended runtime role. Check cross-clinic access, role permissions and login, booking, clinical notes and staff invitations.
 2. Verify database backup and restore to a separate branch, record rollback steps and confirm secrets and provider access. Record the current deployed commit.
-3. Run Alembic upgrade to head with the migration role on the intended database under a controlled release. The new API needs revision `e81d7b4c902a` before serving requests.
+3. Run Alembic upgrade to head with the migration role on the intended database under a controlled release. The new API needs revision `f24a9c71d083` before serving requests.
 4. Deploy the API and frontend from the reviewed commit. Verify health, CORS, login, booking, note approval, Turnstile if enabled, and that logs contain no clinical text or secrets.
 5. Monitor error rates and rate-limit responses. Roll back application code if needed. Review migration compatibility before any database downgrade.
 
