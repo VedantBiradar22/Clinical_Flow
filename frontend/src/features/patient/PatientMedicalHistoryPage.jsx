@@ -1,3 +1,4 @@
+import { useLiveRevision } from '../../lib/useLiveRevision.js';
 import '../../styles/patient.css';
 import { useEffect, useState } from 'react';
 import DashboardLayout from '../../components/layout/DashboardLayout.jsx';
@@ -45,10 +46,12 @@ export default function PatientMedicalHistoryPage() {
   const [error, setError] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
 
+  const liveRevision = useLiveRevision(!demoMode && role === 'patient');
+
   useEffect(() => {
     if (demoMode || !getAccessToken()) return undefined;
     const controller = new AbortController();
-    setLoading(true);
+    if (!record) setLoading(true);
     setError('');
     apiRequest('/patients/record', { signal: controller.signal })
       .then(setRecord)
@@ -59,7 +62,7 @@ export default function PatientMedicalHistoryPage() {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [demoMode, refreshKey]);
+  }, [demoMode, refreshKey, liveRevision]);
 
   if (role !== 'patient') return <main className="access-denied"><h1>Patient account required</h1><p>This view is for a patient's own visit history. Staff should use the patient record workspace.</p><Card className="panel"><a href={`?screen=${role === 'doctor' ? 'doctor-dashboard' : role === 'admin' ? 'admin-dashboard' : 'receptionist-dashboard'}`}>Return to your dashboard</a></Card></main>;
 

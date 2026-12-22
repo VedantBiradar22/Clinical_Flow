@@ -1,3 +1,4 @@
+import { notifyDataChanged } from './liveUpdates.js';
 ﻿const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL ||
   (import.meta.env.DEV
@@ -138,6 +139,7 @@ export async function apiRequest(path, options = {}) {
     throw new Error(message);
   }
 
+  if (fetchOptions.method && !['GET', 'HEAD', 'OPTIONS'].includes(fetchOptions.method.toUpperCase())) notifyDataChanged();
   return data;
 }
 
@@ -162,5 +164,6 @@ export async function platformApiRequest(path, options = {}) {
     const detail = data?.detail;
     throw new Error(typeof detail === 'string' ? detail : `Request failed (${response.status}).`);
   }
+  if (fetchOptions.method && !['GET', 'HEAD', 'OPTIONS'].includes(fetchOptions.method.toUpperCase())) notifyDataChanged();
   return data;
 }

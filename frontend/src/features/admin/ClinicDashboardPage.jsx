@@ -1,3 +1,4 @@
+import { useLiveRevision } from '../../lib/useLiveRevision.js';
 import '../../styles/admin.css';
 import { useEffect, useState } from 'react';
 import DashboardLayout from '../../components/layout/DashboardLayout.jsx';
@@ -36,15 +37,17 @@ export default function ClinicDashboardPage() {
   const [error, setError] = useState('');
   const isPreview = import.meta.env.DEV && !getAccessToken();
 
+  const liveRevision = useLiveRevision(!isPreview && user?.role === 'admin');
+
   useEffect(() => {
     if (!getAccessToken()) return undefined;
     const controller = new AbortController();
     apiRequest('/clinic/dashboard', { signal: controller.signal })
-      .then(setData)
+      .then((result) => { setData(result); setError(''); })
       .catch((reason) => { if (reason.name !== 'AbortError') setError(reason.message); })
       .finally(() => setLoading(false));
     return () => controller.abort();
-  }, []);
+  }, [liveRevision]);
 
   if (user && user.role !== 'admin') return <main className="access-denied"><h1>Clinic administrator access required</h1><p>This overview contains clinic-wide operational data.</p><Button href={`?screen=${user.role === 'doctor' ? 'doctor-dashboard' : user.role === 'patient' ? 'patient-dashboard' : 'receptionist-dashboard'}`}>Return to your dashboard</Button></main>;
 
