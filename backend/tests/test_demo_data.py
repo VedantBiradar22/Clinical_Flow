@@ -145,10 +145,15 @@ class DemoDatasetTests(unittest.TestCase):
             )
 
     def test_options_enforce_requested_sample_size(self) -> None:
+        DemoSeedOptions(
+            clinics=4,
+            patients_per_clinic=20,
+            appointments_per_clinic=44,
+        ).validate()
         DemoSeedOptions(clinics=50).validate()
-        with self.assertRaisesRegex(ValueError, "between 10 and 50"):
+        with self.assertRaisesRegex(ValueError, "between 4 and 50"):
             DemoSeedOptions(clinics=51).validate()
-        with self.assertRaisesRegex(ValueError, "between 10 and 50"):
+        with self.assertRaisesRegex(ValueError, "between 4 and 50"):
             DemoSeedOptions(clinics=2).validate()
         with self.assertRaisesRegex(ValueError, "between 5 and 7"):
             DemoSeedOptions(doctors_per_clinic=3).validate()

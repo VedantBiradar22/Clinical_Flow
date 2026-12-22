@@ -1,3 +1,4 @@
+import '../../styles/receptionist.css';
 import StatusBadge from '../../components/ui/StatusBadge.jsx';
 import Button from '../../components/ui/Button.jsx';
 

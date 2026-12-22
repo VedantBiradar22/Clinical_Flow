@@ -1,6 +1,9 @@
 """Seed fictional ClinicFlow demo tenants into a fresh Neon database only."""
 from __future__ import annotations
 
+import hashlib
+import hmac
+import os
 import sys
 from pathlib import Path
 
@@ -48,8 +51,8 @@ GLOBAL_TABLES = {
 
 
 def assert_safe_demo_target() -> None:
-    if settings.app_env == "production":
-        raise SystemExit("Refusing to seed while APP_ENV=production.")
+    if settings.app_env != "test":
+        raise SystemExit("Refusing to seed Neon unless APP_ENV=test.")
 
     url = make_url(settings.database_url)
     if url.get_backend_name() != "postgresql":
@@ -62,6 +65,11 @@ def assert_safe_demo_target() -> None:
         raise SystemExit("Refusing: use the direct Neon endpoint for this seed operation.")
     if (url.database or "").lower() != "neondb":
         raise SystemExit("Refusing: this seed script only targets the neondb database.")
+
+    # Require explicit confirmation of the direct endpoint for a disposable branch.
+    fingerprint = hashlib.sha256(f"{url.host}/{url.database}".encode()).hexdigest()
+    if not hmac.compare_digest(os.environ.get("DEMO_SEED_TARGET_SHA256", ""), fingerprint):
+        raise SystemExit("Refusing: confirm the disposable endpoint with DEMO_SEED_TARGET_SHA256.")
 
     existing_tables = set(inspect(engine).get_table_names())
     missing_tables = REQUIRED_TABLES - existing_tables

@@ -7,7 +7,10 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test"
+    "test": "node --test",
+    "test:browser": "node scripts/browser_smoke.mjs",
+    "benchmark:3g": "node scripts/benchmark_3g.mjs",
+    "build:staging": "node scripts/build_staging.mjs"
   },
   "dependencies": {
     "react": "^19.3.1",

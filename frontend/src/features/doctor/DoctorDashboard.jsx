@@ -1,4 +1,5 @@
-﻿import { useCallback, useEffect, useState } from 'react';
+import '../../styles/doctor.css';
+import { useCallback, useEffect, useState } from 'react';
 import DashboardLayout from '../../components/layout/DashboardLayout.jsx';
 import Button from '../../components/ui/Button.jsx';
 import Card from '../../components/ui/Card.jsx';

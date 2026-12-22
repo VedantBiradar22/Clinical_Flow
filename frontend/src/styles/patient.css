@@ -146,6 +146,8 @@
 .settings-logout strong { font-size: 13px; }
 .settings-logout small { color: var(--color-text-muted); font-size: 12px; }
 .button--danger { color: #b91c1c; border-color: #fecaca; background: #fef2f2; }
+.appointment-change-actions { display: flex; flex-wrap: wrap; gap: 8px 14px; }
+.appointment-cancel-link { color: #b91c1c; }
 
 @media (max-width: 900px) {
   .patient-dashboard-grid, .booking-layout { grid-template-columns: 1fr; }

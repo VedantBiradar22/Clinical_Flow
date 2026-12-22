@@ -9,6 +9,8 @@ from sqlalchemy.orm import Session
 
 from app.api.v1.endpoints.auth import get_current_user
 from app.db.session import get_db
+from app.core.config import settings
+from app.core.request_limits import consume_request
 from app.models.appointment import Appointment, AppointmentStatus
 from app.models.clinical_note import ClinicalNote, ClinicalNoteStatus
 from app.models.doctor import DoctorProfile
@@ -272,6 +274,23 @@ def generate_summary(
             status_code=409,
             detail="A clinical note already exists for this appointment.",
         )
+
+    if settings.clinical_ai_enabled:
+        try:
+            for subject, bucket, limit in (
+                (str(current_user.clinic_id), "clinical-ai-clinic-day", settings.clinical_ai_daily_clinic_limit),
+                ("global", "clinical-ai-global-day", settings.clinical_ai_daily_global_limit),
+            ):
+                retry = consume_request(subject, bucket, limit, window_seconds=86400, bind=db.get_bind())
+                if retry:
+                    raise HTTPException(
+                        status_code=429, detail="The daily clinical AI request limit was reached.",
+                        headers={"Retry-After": str(retry)},
+                    )
+        except HTTPException:
+            raise
+        except Exception:
+            raise HTTPException(status_code=503, detail="Clinical AI limits are temporarily unavailable.") from None
 
     try:
         summary = generate_clinical_summary(

@@ -1,3 +1,4 @@
+import '../../styles/patient.css';
 import { useState } from 'react';
 import DashboardLayout from '../../components/layout/DashboardLayout.jsx';
 import Badge from '../../components/ui/Badge.jsx';
@@ -146,8 +147,8 @@ export default function ProfileSettingsPage() {
         method: 'PATCH',
         body: { current_password: currentPassword, new_password: newPassword },
       });
-      setPasswordMessage('Password updated successfully.');
-      event.currentTarget.reset();
+      clearAuthSession();
+      window.location.assign('?screen=login&passwordChanged=1');
     } catch (reason) {
       setPasswordMessage(reason.message);
     } finally {

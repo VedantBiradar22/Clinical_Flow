@@ -1,3 +1,5 @@
+import '../../styles/admin.css';
+import { formatConsultationFee } from '../../lib/consultationFee.js';
 import { useEffect, useMemo, useState } from 'react';
 import DashboardLayout from '../../components/layout/DashboardLayout.jsx';
 import Badge from '../../components/ui/Badge.jsx';
@@ -42,6 +44,7 @@ function mapDoctor(item) {
     experience: item.experience_years,
     fee: Number(item.consultation_fee),
     status: item.is_active ? 'Active' : 'Inactive',
+    availability: item.availability || [],
   };
 }
 
@@ -65,6 +68,7 @@ export default function DoctorDirectoryPage() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [selected, setSelected] = useState(null);
+  const [scheduleDraft, setScheduleDraft] = useState(null);
   const [addOpen, setAddOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [draft, setDraft] = useState(emptyDraft);
@@ -138,6 +142,44 @@ export default function DoctorDirectoryPage() {
         ? current.days.filter((item) => item !== day)
         : [...current.days, day].sort((a, b) => a - b),
     }));
+  }
+
+  function editSchedule(doctor) {
+    setError('');
+    setScheduleDraft(doctor.availability?.length ? doctor.availability.map((period) => ({
+      weekday: period.weekday,
+      start_time: period.start_time.slice(0, 5),
+      end_time: period.end_time.slice(0, 5),
+      slot_minutes: period.slot_minutes,
+    })) : [{ weekday: 0, start_time: '09:00', end_time: '17:00', slot_minutes: 30 }]);
+  }
+
+  function updatePeriod(index, key, value) {
+    setScheduleDraft((current) => current.map((period, position) => position === index
+      ? { ...period, [key]: value } : period));
+  }
+
+  async function saveSchedule(event) {
+    event.preventDefault();
+    setError('');
+    setSaving(true);
+    try {
+      await apiRequest(`/admin/doctors/${selected.id}/availability`, {
+        method: 'PUT',
+        body: { availability: scheduleDraft.map((period) => ({
+          weekday: Number(period.weekday), start_time: `${period.start_time}:00`,
+          end_time: `${period.end_time}:00`, slot_minutes: Number(period.slot_minutes),
+        })) },
+      });
+      setScheduleDraft(null);
+      setSelected(null);
+      setNotice('Doctor availability saved.');
+      setReload((value) => value + 1);
+    } catch (saveError) {
+      setError(saveError.message);
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function submitDoctor(event) {
@@ -225,7 +267,7 @@ export default function DoctorDirectoryPage() {
       </span>,
       doctor.specialty,
       `${doctor.experience} years`,
-      `$${Number(doctor.fee).toFixed(2)}`,
+      formatConsultationFee(doctor.fee),
       <Badge key={`${doctor.id}-status`} tone={doctor.status === 'Active' ? 'success' : 'neutral'} dot>{doctor.status}</Badge>,
       <Button key={`${doctor.id}-action`} size="small" variant="secondary" onClick={() => setSelected(doctor)}>{canManage ? 'Manage' : 'View'}</Button>,
     ],
@@ -286,7 +328,7 @@ export default function DoctorDirectoryPage() {
           <div className="form-grid form-grid--two">
             <Field id="doctor-specialty" label="Specialty" value={draft.specialty} onChange={(event) => updateDraft('specialty', event.target.value)} maxLength={100} placeholder="General Medicine" required />
             <Field id="doctor-experience" label="Experience (years)" type="number" min="0" max="80" value={draft.experience} onChange={(event) => updateDraft('experience', event.target.value)} required />
-            <Field id="doctor-fee" label="Consultation fee (USD)" type="number" min="0" step="0.01" value={draft.fee} onChange={(event) => updateDraft('fee', event.target.value)} required />
+            <Field id="doctor-fee" label="Consultation fee (INR)" type="number" min="0" step="0.01" value={draft.fee} onChange={(event) => updateDraft('fee', event.target.value)} required />
             {!demoMode && <Field id="doctor-temp-password" label="Temporary password (12+ characters)" type="password" minLength={12} autoComplete="new-password" value={draft.password} onChange={(event) => updateDraft('password', event.target.value)} required />}
           </div>
           {!demoMode && <>
@@ -307,11 +349,31 @@ export default function DoctorDirectoryPage() {
         </form>
       </Modal>
 
-      <Modal open={Boolean(selected)} title="Doctor profile" onClose={() => setSelected(null)}>
+      <Modal open={Boolean(selected)} title={scheduleDraft ? 'Edit doctor availability' : 'Doctor profile'} onClose={() => {
+        if (!saving) { setSelected(null); setScheduleDraft(null); setError(''); }
+      }}>
         {selected && <div className="doctor-detail">
           <div className="doctor-detail__identity"><span className="doctor-directory-avatar doctor-directory-avatar--large">{initials(selected.name)}</span><div><h3>{selected.name}</h3><Badge tone={selected.status === 'Active' ? 'success' : 'neutral'} dot>{selected.status}</Badge></div></div>
-          <dl><div><dt>Specialty</dt><dd>{selected.specialty}</dd></div><div><dt>Experience</dt><dd>{selected.experience} years</dd></div><div><dt>Email</dt><dd>{selected.email}</dd></div><div><dt>Phone</dt><dd>{selected.phone}</dd></div><div><dt>Consultation fee</dt><dd>${Number(selected.fee).toFixed(2)}</dd></div></dl>
-          {canManage && <Button variant="secondary" onClick={() => changeStatus(selected)}>{selected.status === 'Active' ? 'Deactivate account' : 'Activate account'}</Button>}
+          <dl><div><dt>Specialty</dt><dd>{selected.specialty}</dd></div><div><dt>Experience</dt><dd>{selected.experience} years</dd></div><div><dt>Email</dt><dd>{selected.email}</dd></div><div><dt>Phone</dt><dd>{selected.phone}</dd></div><div><dt>Consultation fee</dt><dd>{formatConsultationFee(selected.fee)}</dd></div></dl>
+          {scheduleDraft ? <form className="form-grid" onSubmit={saveSchedule}>
+            <p>Set the weekly periods patients can book. Existing appointments are preserved.</p>
+            {scheduleDraft.map((period, index) => <fieldset className="doctor-availability" key={index}>
+              <legend>Period {index + 1}</legend>
+              <div className="form-grid form-grid--two">
+                <label className="field"><span className="field__label">Day</span><select className="field__input" value={period.weekday} onChange={(event) => updatePeriod(index, 'weekday', event.target.value)}>{weekdays.map(([label, value]) => <option value={value} key={value}>{label}</option>)}</select></label>
+                <label className="field"><span className="field__label">Visit length</span><select className="field__input" value={period.slot_minutes} onChange={(event) => updatePeriod(index, 'slot_minutes', event.target.value)}>{[15, 30, 45, 60, ...([15, 30, 45, 60].includes(Number(period.slot_minutes)) ? [] : [Number(period.slot_minutes)])].map((minutes) => <option key={minutes} value={minutes}>{minutes} minutes</option>)}</select></label>
+                <Field id={`schedule-start-${index}`} label="Start time" type="time" value={period.start_time} onChange={(event) => updatePeriod(index, 'start_time', event.target.value)} required />
+                <Field id={`schedule-end-${index}`} label="End time" type="time" value={period.end_time} onChange={(event) => updatePeriod(index, 'end_time', event.target.value)} required />
+              </div>
+              <Button type="button" variant="secondary" size="small" disabled={scheduleDraft.length === 1} onClick={() => setScheduleDraft((current) => current.filter((_, position) => position !== index))}>Remove period</Button>
+            </fieldset>)}
+            <Button type="button" variant="secondary" disabled={scheduleDraft.length >= 14} onClick={() => setScheduleDraft((current) => [...current, { weekday: 0, start_time: '09:00', end_time: '17:00', slot_minutes: 30 }])}>Add period</Button>
+            {error && <p className="form-alert" role="alert">{error}</p>}
+            <div className="modal__actions"><Button type="button" variant="secondary" disabled={saving} onClick={() => { setScheduleDraft(null); setError(''); }}>Cancel</Button><Button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save availability'}</Button></div>
+          </form> : canManage && <div className="modal__actions">
+            {!demoMode && <Button variant="secondary" onClick={() => editSchedule(selected)}>Edit availability</Button>}
+            <Button variant="secondary" onClick={() => changeStatus(selected)}>{selected.status === 'Active' ? 'Deactivate account' : 'Activate account'}</Button>
+          </div>}
         </div>}
       </Modal>
     </DashboardLayout>

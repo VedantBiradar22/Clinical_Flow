@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.api.v1.endpoints.auth import get_current_user
 from app.core.security import hash_password
 from app.db.session import get_db
+from app.models.audit_event import AuditEvent
 from app.models.doctor import DoctorAvailability, DoctorProfile
 from app.models.user import User, UserRole
 
@@ -74,6 +75,12 @@ class DoctorAdminResponse(BaseModel):
 class DoctorStatusRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     is_active: bool
+
+
+class DoctorAvailabilityRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    availability: list[AvailabilityInput] = Field(min_length=1, max_length=14)
 
 
 def _require_admin(user: User) -> None:
@@ -276,6 +283,55 @@ def list_admin_doctors(
         _doctor_response(profile, user, availability_by_profile.get(profile.id, []))
         for profile, user in rows
     ]
+
+
+@router.put("/{doctor_profile_id}/availability", response_model=DoctorAdminResponse)
+def update_doctor_availability(
+    doctor_profile_id: UUID,
+    payload: DoctorAvailabilityRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> DoctorAdminResponse:
+    _require_admin(current_user)
+    profile = db.scalar(select(DoctorProfile).where(
+        DoctorProfile.id == doctor_profile_id,
+        DoctorProfile.clinic_id == current_user.clinic_id,
+    ).with_for_update())
+    if profile is None:
+        raise HTTPException(status_code=404, detail="Doctor was not found.")
+    user = db.get(User, profile.user_id)
+    if user is None:
+        raise HTTPException(status_code=404, detail="Doctor account was not found.")
+    _check_availability_overlaps(payload.availability)
+    previous = db.scalars(select(DoctorAvailability).where(
+        DoctorAvailability.doctor_profile_id == profile.id,
+        DoctorAvailability.clinic_id == current_user.clinic_id,
+    )).all()
+    for row in previous:
+        db.delete(row)
+    db.flush()
+    availability = [DoctorAvailability(
+        clinic_id=current_user.clinic_id,
+        doctor_profile_id=profile.id,
+        weekday=item.weekday,
+        start_time=item.start_time,
+        end_time=item.end_time,
+        slot_minutes=item.slot_minutes,
+        is_active=True,
+    ) for item in payload.availability]
+    db.add_all(availability)
+    db.add(AuditEvent(
+        clinic_id=current_user.clinic_id, actor_user_id=current_user.id,
+        action="doctor.availability.updated", resource_type="doctor_profile",
+        resource_id=str(profile.id), outcome="success",
+        request_id=db.info.get("request_id", str(uuid4())),
+    ))
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="The schedule could not be saved. Please retry.") from exc
+    return _doctor_response(profile, user, availability)
 
 
 @router.patch("/{doctor_profile_id}", response_model=DoctorAdminResponse)

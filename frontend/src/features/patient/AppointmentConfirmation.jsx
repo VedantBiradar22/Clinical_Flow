@@ -1,3 +1,5 @@
+import { formatConsultationFee } from '../../lib/consultationFee.js';
+import '../../styles/patient.css';
 import { useEffect, useState } from 'react';
 import DashboardLayout from '../../components/layout/DashboardLayout.jsx';
 import Button from '../../components/ui/Button.jsx';
@@ -71,7 +73,7 @@ export default function AppointmentConfirmation() {
           <Detail label="Specialization"><span className="text-primary">{appointment.specialization}</span></Detail>
           <Detail label="Appointment Date & Time">{new Date(appointment.appointment_at_utc).toLocaleString('en-IN', { dateStyle: 'full', timeStyle: 'short' })}</Detail>
           <Detail label="Duration">{appointment.duration_minutes} minutes</Detail>
-          <Detail label="Consultation Fee">{new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(Number(appointment.consultation_fee))}</Detail>
+          <Detail label="Consultation Fee">{formatConsultationFee(appointment.consultation_fee)}</Detail>
           {appointment.queue_number && <Detail label="Queue Number">{appointment.queue_number}</Detail>}
           {appointment.reason && <Detail label="Reason for visit" wide>{appointment.reason}</Detail>}
         </div>

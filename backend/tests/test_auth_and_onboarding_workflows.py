@@ -84,6 +84,7 @@ def test_verified_patient_email_password_reset_is_one_time(auth_workspace):
         )
         db.refresh(user)
         assert verify_password("NewPassword!456", user.hashed_password)
+        assert user.token_version == 1
         assert not verify_password("InitialPassword!123", user.hashed_password)
 
         with pytest.raises(HTTPException) as replay:
@@ -102,6 +103,9 @@ def test_sms_password_reset_uses_twilio_verify_result(auth_workspace):
         patch.object(password_reset, "send_sms_otp") as send_sms,
         patch.object(password_reset, "verify_sms_otp", return_value=True) as verify_sms,
     ):
+        password_reset.request_password_reset(
+            password_reset.PasswordResetRequest(channel="phone", contact=user.phone_number), db,
+        )
         password_reset.request_password_reset(
             password_reset.PasswordResetRequest(channel="phone", contact=user.phone_number), db,
         )

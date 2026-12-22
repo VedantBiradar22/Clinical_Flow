@@ -1,3 +1,4 @@
+import '../../styles/admin.css';
 import { useEffect, useState } from 'react';
 import DashboardLayout from '../../components/layout/DashboardLayout.jsx';
 import Badge from '../../components/ui/Badge.jsx';

@@ -109,15 +109,6 @@
   accent-color: var(--color-primary);
 }
 
-.text-button {
-  padding: 0;
-  border: 0;
-  color: var(--color-primary);
-  background: transparent;
-  font-size: 12px;
-  font-weight: 600;
-}
-
 .auth-switch {
   margin: 0;
   color: var(--color-text-muted);
@@ -129,22 +120,6 @@
 .terms-line a {
   color: var(--color-primary);
   font-weight: 600;
-}
-
-.form-alert {
-  padding: 10px 12px;
-  margin: 0;
-  border: 1px solid #ccefe7;
-  border-radius: 10px;
-  color: var(--color-primary-dark);
-  background: #f0fdfa;
-  font-size: 12px;
-}
-
-.form-alert--error {
-  border-color: #fecaca;
-  color: #991b1b;
-  background: #fef2f2;
 }
 
 .auth-recovery-note {
@@ -524,15 +499,6 @@
 
 .register-form {
   gap: 12px;
-}
-
-.form-grid {
-  display: grid;
-  gap: 12px;
-}
-
-.form-grid--two {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .terms-line {

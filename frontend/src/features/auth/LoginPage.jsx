@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import AuthLayout from './AuthLayout.jsx';
+import HumanVerification, { verificationHeaders } from './HumanVerification.jsx';
 import Button from '../../components/ui/Button.jsx';
 import Field from '../../components/ui/Field.jsx';
 import Icon from '../../components/ui/Icon.jsx';
@@ -159,6 +160,12 @@ export default function LoginPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [recoveryMessage, setRecoveryMessage] = useState('');
   const [errors, setErrors] = useState({});
+  const [verificationToken, setVerificationToken] = useState(null);
+  const [verificationAttempt, setVerificationAttempt] = useState(0);
+  function resetVerification() {
+    setVerificationToken(null);
+    setVerificationAttempt((value) => value + 1);
+  }
 
   const headings = {
     login: 'Welcome back',
@@ -219,6 +226,10 @@ export default function LoginPage() {
 
   async function handleSendLoginCode(event) {
     event.preventDefault();
+    if (verificationToken === null) {
+      setErrors({ form: 'Complete human verification first.' });
+      return;
+    }
     const identifier = getIdentifier(loginMethod).trim();
     const identifierError = validateIdentifier(loginMethod, identifier);
     if (identifierError) {
@@ -234,6 +245,7 @@ export default function LoginPage() {
     try {
       const result = await apiRequest('/auth/login/otp/request', {
         method: 'POST',
+        headers: verificationHeaders(verificationToken),
         body: { channel: loginMethod, contact },
       });
       setLoginOtpContact(contact);
@@ -243,6 +255,7 @@ export default function LoginPage() {
       setErrors({ form: error.message || 'Could not request a sign-in code. Try again shortly.' });
     } finally {
       setIsSubmitting(false);
+      resetVerification();
     }
   }
 
@@ -317,6 +330,10 @@ export default function LoginPage() {
 
   async function handleSendCode(event) {
     event.preventDefault();
+    if (verificationToken === null) {
+      setErrors({ form: 'Complete human verification first.' });
+      return;
+    }
 
     const identifier = getIdentifier(recoveryMethod).trim();
     const identifierError = validateIdentifier(recoveryMethod, identifier);
@@ -336,6 +353,7 @@ export default function LoginPage() {
     try {
       await apiRequest('/auth/password-reset/request', {
         method: 'POST',
+        headers: verificationHeaders(verificationToken),
         body: { channel: recoveryMethod, contact },
       });
       setRecoveryMessage(
@@ -346,6 +364,7 @@ export default function LoginPage() {
       setErrors({ form: error.message || 'Could not request a reset code. Please try again.' });
     } finally {
       setIsSubmitting(false);
+      resetVerification();
     }
   }
 
@@ -501,6 +520,10 @@ export default function LoginPage() {
             <p className="inline-notice">A code can be sent to a verified {loginMethod === 'phone' ? 'phone number' : 'email address'}. If you have not verified it, sign in with your password first.</p>
           )}
 
+          {loginAuthMode === 'otp' && <HumanVerification key={`login-${verificationAttempt}`} onToken={setVerificationToken} />}
+          {new URLSearchParams(window.location.search).get('passwordChanged') === '1' && (
+            <p className="auth-recovery-note" role="status">Password updated. Sign in again to continue.</p>
+          )}
           {errors.form && (
             <p className="form-alert" role="alert">
               {errors.form}
@@ -608,6 +631,8 @@ export default function LoginPage() {
                 }}
               />
 
+              <HumanVerification key={`reset-${verificationAttempt}`} onToken={setVerificationToken} />
+              {errors.form && <p className="form-alert" role="alert">{errors.form}</p>}
               <Button type="submit" className="auth-submit" disabled={isSubmitting}>
                 {isSubmitting ? 'Sending code…' : 'Send verification code'}
               </Button>

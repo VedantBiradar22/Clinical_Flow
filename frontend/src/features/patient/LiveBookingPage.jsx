@@ -1,3 +1,5 @@
+import '../../styles/patient.css';
+import { formatConsultationFee } from '../../lib/consultationFee.js';
 import { useEffect, useMemo, useState } from 'react';
 import DashboardLayout from '../../components/layout/DashboardLayout.jsx';
 import Button from '../../components/ui/Button.jsx';
@@ -12,16 +14,6 @@ function localDateValue(date = new Date()) {
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const day = String(date.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
-}
-
-function formatFee(value) {
-  const amount = Number(value);
-  if (!Number.isFinite(amount)) return 'Fee set by clinic';
-  return new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: 'INR',
-    maximumFractionDigits: 0,
-  }).format(amount);
 }
 
 function initials(name = '') {
@@ -195,7 +187,7 @@ export default function LiveBookingPage({ authUser }) {
                       <strong>{doctor.full_name}</strong>
                       <small>{doctor.specialization} · {doctor.experience_years} years’ experience</small>
                     </span>
-                    <strong className="doctor-option__fee">{formatFee(doctor.consultation_fee)}</strong>
+                    <strong className="doctor-option__fee">{formatConsultationFee(doctor.consultation_fee)}</strong>
                   </button>
                 ))}
               </div>
@@ -276,7 +268,7 @@ export default function LiveBookingPage({ authUser }) {
             <div className="review-row"><span>Specialization</span><strong>{selectedDoctor?.specialization || '—'}</strong></div>
             <div className="review-row"><span>Date</span><strong>{appointmentDate ? new Date(`${appointmentDate}T00:00:00`).toLocaleDateString('en-IN', { dateStyle: 'medium' }) : 'Choose a date'}</strong></div>
             <div className="review-row"><span>Time</span><strong>{selectedSlot?.local_time || 'Choose an available time'}</strong></div>
-            <div className="summary-total"><strong>Consultation fee</strong><strong>{selectedDoctor ? formatFee(selectedDoctor.consultation_fee) : '—'}</strong></div>
+            <div className="summary-total"><strong>Consultation fee</strong><strong>{selectedDoctor ? formatConsultationFee(selectedDoctor.consultation_fee) : '—'}</strong></div>
             <p className="booking-privacy-note"><Icon name="shield" size={15} /> Booking details are linked to your signed-in patient account and clinic.</p>
           </Card>
         </div>

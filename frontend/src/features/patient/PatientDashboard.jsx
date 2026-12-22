@@ -1,3 +1,4 @@
+import '../../styles/patient.css';
 import { useEffect, useState } from 'react';
 import DashboardLayout from '../../components/layout/DashboardLayout.jsx';
 import Button from '../../components/ui/Button.jsx';
@@ -10,6 +11,8 @@ import StatusBadge from '../../components/ui/StatusBadge.jsx';
 import { patient } from '../../data/demoData.js';
 import { apiRequest, getAccessToken, getAuthUser } from '../../lib/apiClient.js';
 import { getSavedDemoRole } from '../../app/demoNavigation.js';
+import { canChangeAppointment } from '../../lib/appointmentChanges.js';
+import AppointmentChangeDialog from './AppointmentChangeDialog.jsx';
 
 const history = [
   { id: 'apt-4821', date: 'Dec 8, 2026 · 10:30 AM', doctor: 'Dr. Ananya Rao', department: 'Cardiology', status: 'Confirmed', summary: 'Upcoming' },
@@ -18,12 +21,12 @@ const history = [
   { id: 'apt-4818', date: 'Oct 29, 2026 · 02:30 PM', doctor: 'Dr. David Kim', department: 'Dermatology', status: 'Cancelled', summary: '—' },
 ];
 
-const formatDateTime = (value) => {
+const formatDateTime = (value, timeZone) => {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return 'Date unavailable';
   return new Intl.DateTimeFormat('en-IN', {
     weekday: 'short', day: 'numeric', month: 'short', year: 'numeric',
-    hour: 'numeric', minute: '2-digit',
+    hour: 'numeric', minute: '2-digit', ...(timeZone ? { timeZone } : {}),
   }).format(date);
 };
 
@@ -38,6 +41,15 @@ export default function PatientDashboard() {
   const [loading, setLoading] = useState(!demoMode);
   const [error, setError] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
+  const [change, setChange] = useState(null);
+  const [notice, setNotice] = useState('');
+
+  function handleAppointmentUpdated(updated, mode) {
+    setAppointments((items) => items.map((item) => item.id === updated.id ? updated : item));
+    setChange(null);
+    setNotice(mode === 'cancel' ? 'Appointment cancelled.' : 'Appointment rescheduled.');
+    setRefreshKey((key) => key + 1);
+  }
 
   useEffect(() => {
     if (demoMode || !getAccessToken()) return undefined;
@@ -71,17 +83,22 @@ export default function PatientDashboard() {
     const rows = appointments.map((item) => ({
       id: item.id,
       cells: [
-        <strong key={`${item.id}-date`}>{formatDateTime(item.appointment_at_utc)}</strong>,
+        <strong key={`${item.id}-date`}>{formatDateTime(item.appointment_at_utc, item.clinic_timezone)}</strong>,
         item.doctor_name,
         item.specialization,
         <StatusBadge key={`${item.id}-status`} status={displayStatus(item.status)} />,
         item.reference_code,
+        canChangeAppointment(item) ? <div className="appointment-change-actions" key={`${item.id}-actions`}>
+          <button type="button" className="text-button" onClick={() => { setNotice(''); setChange({ item, mode: 'reschedule' }); }}>Reschedule</button>
+          <button type="button" className="text-button appointment-cancel-link" onClick={() => { setNotice(''); setChange({ item, mode: 'cancel' }); }}>Cancel</button>
+        </div> : '—',
       ],
     }));
 
     return <DashboardLayout role="patient" active="patient-dashboard" userName={profile?.full_name || authUser?.full_name || 'Patient'} subtitle="Patient Account" searchPlaceholder="Search appointments or visit notes..." navCounts={{ 'My Appointments': appointments.length }}>
       <PageHeader title={`Good Morning, ${((profile?.full_name || authUser?.full_name || 'there').split(' ')[0])}.`} description="Your clinic appointments and care information." action={<Button href="?screen=booking" icon={<Icon name="calendar" size={17} />}>Book New Appointment</Button>} />
       {error && <div className="form-alert form-alert--error" role="alert">{error} <button className="text-button" type="button" onClick={() => setRefreshKey((key) => key + 1)}>Try again</button></div>}
+      {notice && <p className="inline-notice" role="status">{notice}</p>}
       {loading ? <Card className="panel clinic-loading" role="status">Loading your appointments and care information…</Card> : <>
         <div className="stat-grid stat-grid--three">
           <StatCard label="Upcoming Appointments" value={upcomingCount} detail="Scheduled with your clinic" icon="calendar" />
@@ -92,7 +109,7 @@ export default function PatientDashboard() {
           <span className="eyebrow">Next Appointment</span>
           <h2>{nextAppointment.specialization}</h2>
           <div className="appointment-meta">
-            <span><Icon name="calendar" size={16} />{formatDateTime(nextAppointment.appointment_at_utc)}</span>
+            <span><Icon name="calendar" size={16} />{formatDateTime(nextAppointment.appointment_at_utc, appointments.find((item) => item.id === nextAppointment.id)?.clinic_timezone)}</span>
             <span><Icon name="user" size={16} />{nextAppointment.doctor_name}</span>
             <span>Reference: {nextAppointment.reference_code}</span>
           </div>
@@ -100,7 +117,7 @@ export default function PatientDashboard() {
         </Card>}
         <section className="section-stack" id="appointments">
           <div className="section-subhead"><h2>My Appointments</h2><a href="?screen=patient-medical-history">View medical history</a></div>
-          {appointments.length ? <Card className="table-panel"><DataTable caption="Your appointments" columns={['Date & Time', 'Clinician', 'Specialization', 'Status', 'Reference']} rows={rows} /></Card> : <Card className="panel empty-state"><strong>No appointments yet</strong>Your confirmed bookings will appear here. Book a visit with a clinician at your clinic to get started.<div><Button href="?screen=booking">Book an Appointment</Button></div></Card>}
+          {appointments.length ? <Card className="table-panel"><DataTable caption="Your appointments" columns={['Date & Time', 'Clinician', 'Specialization', 'Status', 'Reference', 'Actions']} rows={rows} /></Card> : <Card className="panel empty-state"><strong>No appointments yet</strong>Your confirmed bookings will appear here. Book a visit with a clinician at your clinic to get started.<div><Button href="?screen=booking">Book an Appointment</Button></div></Card>}
         </section>
         <Card className="panel profile-mini" id="profile">
           <div className="panel__heading"><h2>Your Account</h2><a href="?screen=profile-settings">Manage profile</a></div>
@@ -108,6 +125,8 @@ export default function PatientDashboard() {
           {profile?.phone_number && <p>{profile.phone_number}</p>}
         </Card>
       </>}
+      {change && <AppointmentChangeDialog appointment={change.item} mode={change.mode}
+        onClose={() => setChange(null)} onUpdated={handleAppointmentUpdated} />}
     </DashboardLayout>;
   }
 

@@ -23,6 +23,7 @@ from app.models.otp_challenge import EmailOtpChallenge
 from app.models.pending_registration import PendingRegistration
 from app.models.user import User, UserRole
 from app.models.clinic import Clinic
+from app.services.otp_coordination import try_lock_otp_delivery
 from app.services.otp_delivery import send_email_otp, send_sms_otp, verify_sms_otp
 
 logger = logging.getLogger(__name__)
@@ -153,7 +154,7 @@ def _send_registration_code(
     # Each registration route sets tenant scope after resolving its clinic.
     recipient_hash = _recipient_hash(channel, contact)
 
-    if _is_rate_limited(db, recipient_hash, now):
+    if not try_lock_otp_delivery(db, PURPOSE, recipient_hash) or _is_rate_limited(db, recipient_hash, now):
         return "rate_limited"
 
     challenge_id = str(uuid4())
@@ -174,7 +175,7 @@ def _send_registration_code(
                 hashlib.sha256,
             ).hexdigest()
     except Exception:
-        logger.exception("Registration verification code could not be sent.")
+        logger.error("Registration verification code could not be sent.")
         return "delivery_failed"
 
     previous = db.scalars(
@@ -206,6 +207,8 @@ def _find_pending(
     channel: str,
     contact: str,
     now: int,
+    *,
+    for_update: bool = False,
 ) -> PendingRegistration | None:
     column = (
         PendingRegistration.email
@@ -213,7 +216,7 @@ def _find_pending(
         else PendingRegistration.phone_number
     )
 
-    return db.scalar(
+    statement = (
         select(PendingRegistration)
         .where(
             column == contact,
@@ -222,15 +225,18 @@ def _find_pending(
         )
         .order_by(PendingRegistration.created_at.desc())
     )
+    if for_update:
+        statement = statement.with_for_update()
+    return db.scalar(statement)
 
 
 def _verify_email_code(
     db: Session,
     contact: str,
     code: str,
-    now: int,
 ) -> bool:
     recipient_hash = _recipient_hash("email", contact)
+    # Hold the code lock until the registration transaction commits.
     challenge = db.scalar(
         select(EmailOtpChallenge)
         .where(
@@ -239,7 +245,9 @@ def _verify_email_code(
             EmailOtpChallenge.consumed_at_epoch.is_(None),
         )
         .order_by(EmailOtpChallenge.created_at.desc())
+        .with_for_update()
     )
+    now = int(time.time())
 
     if challenge is None:
         return False
@@ -324,6 +332,14 @@ def register(
     # Pending registrations are always scoped to the selected active clinic.
     set_tenant_scope(db, clinic.id)
 
+    # Pending rows match either contact, even when verification uses only one.
+    # Lock both before replacing a row so requests using different channels
+    # cannot delete each other's pending registration.
+    for recipient_hash in sorted((_recipient_hash("email", email), _recipient_hash("phone", phone_number))):
+        if not try_lock_otp_delivery(db, PURPOSE, recipient_hash):
+            raise HTTPException(status_code=429, detail="Please wait 60 seconds before requesting another code.",
+                                headers={"Retry-After": "60"})
+
     expired_or_duplicate = db.scalars(
         select(PendingRegistration).where(
             PendingRegistration.clinic_id == clinic.id,
@@ -379,6 +395,14 @@ def register(
     return RegistrationMessage(message=GENERIC_MESSAGE)
 
 
+@router.get("/antibot", include_in_schema=False)
+def human_verification_config() -> dict:
+    return {
+        "enabled": settings.turnstile_enabled,
+        "site_key": settings.turnstile_site_key if settings.turnstile_enabled else None,
+    }
+
+
 @router.get("/clinics", response_model=list[PublicClinicResponse])
 def list_public_clinics(db: Session = Depends(get_db)) -> list[PublicClinicResponse]:
     rows = db.scalars(
@@ -416,6 +440,9 @@ def resend_registration_code(
     set_tenant_scope(db, clinic.id)
     contact = _normalize_contact(payload.channel, payload.contact)
     now = int(time.time())
+    if not try_lock_otp_delivery(db, PURPOSE, _recipient_hash(payload.channel, contact)):
+        raise HTTPException(status_code=429, detail="Please wait 60 seconds before requesting another code.",
+                            headers={"Retry-After": "60"})
     pending = _find_pending(db, payload.channel, contact, now)
 
     if pending is None:
@@ -467,18 +494,18 @@ def verify_registration(
     set_tenant_scope(db, clinic.id)
     contact = _normalize_contact(payload.channel, payload.contact)
     now = int(time.time())
-    pending = _find_pending(db, payload.channel, contact, now)
+    pending = _find_pending(db, payload.channel, contact, now, for_update=True)
 
-    if pending is None:
+    if pending is None or pending.expires_at_epoch <= int(time.time()):
         raise HTTPException(status_code=400, detail=INVALID_CODE_MESSAGE)
 
     if payload.channel == "email":
-        is_valid = _verify_email_code(db, contact, payload.code, now)
+        is_valid = _verify_email_code(db, contact, payload.code)
     else:
         try:
             is_valid = verify_sms_otp(contact, payload.code)
         except Exception:
-            logger.exception("Twilio Verify could not check the registration code.")
+            logger.error("Twilio Verify could not check the registration code.")
             is_valid = False
 
     if not is_valid:
