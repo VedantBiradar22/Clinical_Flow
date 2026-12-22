@@ -1,3 +1,4 @@
+import { useLiveRevision } from '../../lib/useLiveRevision.js';
 import '../../styles/receptionist.css';
 import { useEffect, useMemo, useState } from 'react';
 import DashboardLayout from '../../components/layout/DashboardLayout.jsx';
@@ -57,10 +58,12 @@ export default function AppointmentManagementPage() {
   const [reload, setReload] = useState(0);
   const pageSize = 20;
 
+  const liveRevision = useLiveRevision(!demoMode && allowed);
+
   useEffect(() => {
     if (demoMode || !getAccessToken()) return undefined;
     const controller = new AbortController();
-    setLoading(true);
+    if (liveRevision === 0) setLoading(true);
     setError('');
     const timer = window.setTimeout(() => {
       const params = new URLSearchParams({ limit: String(pageSize), offset: String(offset) });
@@ -92,7 +95,7 @@ export default function AppointmentManagementPage() {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [demoMode, search, status, date, offset, reload]);
+  }, [demoMode, search, status, date, offset, reload, liveRevision]);
 
   const completedOnPage = useMemo(() => appointments.filter((item) => item.statusCode === 'completed' || item.status === 'Completed').length, [appointments]);
   const activeOnPage = useMemo(() => appointments.filter((item) => ['waiting', 'checked_in', 'in_consultation'].includes(item.statusCode)).length, [appointments]);

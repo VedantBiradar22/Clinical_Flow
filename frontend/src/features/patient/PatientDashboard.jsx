@@ -1,3 +1,4 @@
+import { useLiveRevision } from '../../lib/useLiveRevision.js';
 import '../../styles/patient.css';
 import { useEffect, useState } from 'react';
 import DashboardLayout from '../../components/layout/DashboardLayout.jsx';
@@ -41,6 +42,8 @@ export default function PatientDashboard() {
   const [loading, setLoading] = useState(!demoMode);
   const [error, setError] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
+  const liveRevision = useLiveRevision(!demoMode && currentRole === 'patient');
+
   const [change, setChange] = useState(null);
   const [notice, setNotice] = useState('');
 
@@ -54,7 +57,7 @@ export default function PatientDashboard() {
   useEffect(() => {
     if (demoMode || !getAccessToken()) return undefined;
     const controller = new AbortController();
-    setLoading(true);
+    if (!dashboard) setLoading(true);
     setError('');
     Promise.all([
       apiRequest('/patient/dashboard', { signal: controller.signal }),
@@ -71,7 +74,7 @@ export default function PatientDashboard() {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [demoMode, refreshKey]);
+  }, [demoMode, refreshKey, liveRevision]);
 
   if (currentRole !== 'patient') return <main className="access-denied"><h1>Patient access required</h1><p>This dashboard displays the signed-in patient's own clinic data.</p><Button href={`?screen=${currentRole === 'admin' ? 'admin-dashboard' : currentRole === 'doctor' ? 'doctor-dashboard' : 'receptionist-dashboard'}`}>Return to dashboard</Button></main>;
 

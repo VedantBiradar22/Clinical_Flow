@@ -1,3 +1,4 @@
+import { useLiveRevision } from '../../lib/useLiveRevision.js';
 import { useCallback, useEffect, useState } from 'react';
 import { apiRequest } from '../../lib/apiClient.js';
 
@@ -35,6 +36,8 @@ export function useClinicQueue({ enabled = true } = {}) {
   const [message, setMessage] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
 
+  const liveRevision = useLiveRevision(enabled);
+
   const reload = useCallback(() => setRefreshKey((key) => key + 1), []);
 
   useEffect(() => {
@@ -43,7 +46,7 @@ export function useClinicQueue({ enabled = true } = {}) {
       return undefined;
     }
     const controller = new AbortController();
-    setLoading(true);
+    if (liveRevision === 0) setLoading(true);
     setError('');
     apiRequest('/queue', { signal: controller.signal })
       .then((items) => setRows(Array.isArray(items) ? items.map(mapQueueItem) : []))
@@ -54,7 +57,7 @@ export function useClinicQueue({ enabled = true } = {}) {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [enabled, refreshKey]);
+  }, [enabled, refreshKey, liveRevision]);
 
   const updateStatus = useCallback(async (id, status) => {
     setError('');

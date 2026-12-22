@@ -1,3 +1,4 @@
+import { useLiveRevision } from '../../lib/useLiveRevision.js';
 import '../../styles/doctor.css';
 import { useCallback, useEffect, useState } from 'react';
 import DashboardLayout from '../../components/layout/DashboardLayout.jsx';
@@ -57,7 +58,9 @@ export default function DoctorDashboard() {
   const authUser = getAuthUser();
   const currentRole = authUser?.role || getSavedDemoRole();
 
-  const loadDashboard = useCallback(async () => {
+  const liveRevision = useLiveRevision(currentRole === 'doctor');
+
+  const loadDashboard = useCallback(async (background = false) => {
     setError('');
 
     if (currentRole !== 'doctor') {
@@ -74,13 +77,12 @@ export default function DoctorDashboard() {
       return;
     }
 
-    setIsLoading(true);
+    if (background !== true) setIsLoading(true);
 
     try {
       const result = await apiRequest('/doctor/dashboard');
       setDashboard(result);
     } catch (requestError) {
-      setDashboard(null);
       setError(requestError.message || 'Could not load the doctor dashboard.');
     } finally {
       setIsLoading(false);
@@ -88,8 +90,8 @@ export default function DoctorDashboard() {
   }, [currentRole]);
 
   useEffect(() => {
-    loadDashboard();
-  }, [loadDashboard]);
+    loadDashboard(liveRevision > 0);
+  }, [loadDashboard, liveRevision]);
 
   const rows = dashboard?.queue || [];
   const shownRows = rows.filter((row) =>

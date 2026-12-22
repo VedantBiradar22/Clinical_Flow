@@ -106,6 +106,17 @@ def _visit_item(
     )
 
 
+def _current_visit(visits: list[VisitHistoryItem], now: datetime) -> VisitHistoryItem | None:
+    # An active consultation/queue entry takes precedence over future bookings.
+    for status in (AppointmentStatus.IN_CONSULTATION, AppointmentStatus.WAITING, AppointmentStatus.CHECKED_IN):
+        queued = [visit for visit in visits if visit.status == status]
+        if queued:
+            return min(queued, key=lambda visit: visit.appointment_at_utc)
+    upcoming = [visit for visit in visits if visit.status in (AppointmentStatus.BOOKED, AppointmentStatus.CONFIRMED)
+                and _as_utc(visit.appointment_at_utc) >= now]
+    return min(upcoming, key=lambda visit: visit.appointment_at_utc, default=None)
+
+
 def _load_record(
     patient_id: UUID,
     db: Session,
@@ -145,14 +156,7 @@ def _load_record(
         for appointment, doctor, note in rows
     ]
 
-    current_appointment = next(
-        (
-            visit
-            for visit in visits
-            if visit.status in ACTIVE_APPOINTMENT_STATUSES
-        ),
-        None,
-    )
+    current_appointment = _current_visit(visits, datetime.now(timezone.utc))
 
     return PatientRecordResponse(
         patient=PatientSummary(

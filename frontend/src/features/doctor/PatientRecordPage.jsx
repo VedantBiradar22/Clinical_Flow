@@ -1,3 +1,4 @@
+import { useLiveRevision } from '../../lib/useLiveRevision.js';
 import '../../styles/doctor.css';
 import { useEffect, useState } from 'react';
 import DashboardLayout from '../../components/layout/DashboardLayout.jsx';
@@ -40,10 +41,12 @@ export default function PatientRecordPage() {
   const [error, setError] = useState('');
   const [retryKey, setRetryKey] = useState(0);
 
+  const liveRevision = useLiveRevision(!demoMode && role === 'doctor');
+
   useEffect(() => {
     if (demoMode || !getAccessToken() || !patientId) return undefined;
     const controller = new AbortController();
-    setLoading(true);
+    if (!record) setLoading(true);
     setError('');
     apiRequest(`/patients/${encodeURIComponent(patientId)}/record`, { signal: controller.signal })
       .then(setRecord)
@@ -54,7 +57,7 @@ export default function PatientRecordPage() {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [demoMode, patientId, retryKey]);
+  }, [demoMode, patientId, retryKey, liveRevision]);
 
   useEffect(() => {
     if (demoMode || patientId) return undefined;
@@ -78,7 +81,7 @@ export default function PatientRecordPage() {
         if (!controller.signal.aborted) setDirectoryLoading(false);
       });
     return () => controller.abort();
-  }, [demoMode, patientId, retryKey]);
+  }, [demoMode, patientId, retryKey, liveRevision]);
 
   const shownPatients = patients.filter((patient) =>
     `${patient.patient_name} ${patient.email} ${patient.phone_number}`
